@@ -1,0 +1,21 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+build/
+dist/
+*.egg-info/
+
+# Tool caches
+.mypy_cache/
+.pytest_cache/
+.ruff_cache/
+
+# Data and generated artifacts never belong in Git
+data/
+*.parquet
+mlruns/
+
+# Local environment
+.env
+.DS_Store
