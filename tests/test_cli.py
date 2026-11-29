@@ -1,3 +1,4 @@
+import json
 from pathlib import Path
 
 import pytest
@@ -16,6 +17,27 @@ def test_cli_prepare_rebuild_and_verify(tmp_path: Path, capsys: pytest.CaptureFi
 
     assert tree(first) == tree(second)
     assert '"slice": "wages"' in capsys.readouterr().out
+
+
+def test_cli_search_prints_ranked_hits(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    corpus = tmp_path / "corpus"
+    main(
+        [
+            "prepare",
+            "--source",
+            str(tmp_path / "export"),
+            "--raw-html",
+            str(write_export(tmp_path / "export")),
+            str(corpus),
+        ]
+    )
+    capsys.readouterr()
+
+    main(["search", str(corpus), "Mehnatga haq toʻlash", "--top-k", "1"])
+
+    result = json.loads(capsys.readouterr().out)
+    assert len(result["corpus_manifest_sha256"]) == 64
+    assert [hit["rank"] for hit in result["hits"]] == [1]
 
 
 def test_cli_reports_errors_without_a_traceback(

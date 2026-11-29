@@ -1,0 +1,97 @@
+import math
+from pathlib import Path
+
+import pytest
+
+from huquqim_ml.corpus import prepare_corpus
+from huquqim_ml.retrieval import Bm25Index, tokenize
+from tests.factories import article, snapshot
+
+PADDING = " Bu qator faqat test uchun yozilgan va huquqiy manba emas."
+
+
+def test_tokenize_keeps_apostrophe_words_and_splits_locators() -> None:
+    assert tokenize("153-modda. Ish haqini TOʻLASH muddati") == [
+        "153",
+        "modda",
+        "ish",
+        "haqini",
+        "to'lash",
+        "muddati",
+    ]
+
+
+def test_score_matches_the_bm25_formula() -> None:
+    # N=2, the term is in one document of average length: score = idf = ln 2.
+    index = Bm25Index({"a": "ish haqi", "b": "mehnat shartnomasi"})
+
+    (hit,) = index.search("haqi")
+    assert hit.provision_version_id == "a"
+    assert hit.score == round(math.log(2), 6)
+
+
+def test_rare_terms_outrank_common_ones() -> None:
+    index = Bm25Index(
+        {
+            "common": "mehnat mehnat shartnoma",
+            "rare": "mehnat ta'til",
+            "other": "mehnat kodeksi",
+        }
+    )
+
+    assert [hit.provision_version_id for hit in index.search("mehnat ta'til")][0] == "rare"
+
+
+def test_apostrophe_variants_in_the_question_still_match() -> None:
+    index = Bm25Index({"a": "ish haqini to'lash", "b": "mehnat shartnomasi"})
+
+    for question in ("toʻlash", "to‘lash", "to’lash", "TO`LASH"):
+        assert [hit.provision_version_id for hit in index.search(question)] == ["a"]
+
+
+def test_no_shared_terms_returns_nothing() -> None:
+    index = Bm25Index({"a": "ish haqi"})
+
+    assert index.search("soliq imtiyozi") == []
+    assert index.search("   ") == []
+
+
+def test_ties_are_ordered_by_provision_id_and_cut_at_top_k() -> None:
+    index = Bm25Index({pid: "ish haqi" for pid in ("c", "a", "b")})
+
+    hits = index.search("ish", top_k=2)
+    assert [(hit.rank, hit.provision_version_id) for hit in hits] == [(1, "a"), (2, "b")]
+
+
+def test_rejects_bad_arguments() -> None:
+    with pytest.raises(ValueError, match="empty corpus"):
+        Bm25Index({})
+    with pytest.raises(ValueError, match="top_k"):
+        Bm25Index({"a": "ish"}).search("ish", top_k=0)
+
+
+def test_indexes_a_verified_corpus(tmp_path: Path) -> None:
+    corpus = tmp_path / "corpus"
+    prepare_corpus(
+        snapshot(
+            article(10, "153", text="Ish haqi har oyda to'lanadi." + PADDING),
+            article(11, "154", text="Mehnat ta'tili har yili beriladi." + PADDING),
+        ),
+        corpus,
+    )
+
+    index = Bm25Index.from_corpus(corpus)
+    (top, *_) = index.search("ish haqi qachon to'lanadi")
+    assert top.provision_version_id == "lexuz:-6257288:uz_latn:0:153"
+    assert top.article_locator == "153-modda"
+    assert index.corpus_manifest_sha256 is not None and len(index.corpus_manifest_sha256) == 64
+
+
+def test_refuses_a_tampered_corpus(tmp_path: Path) -> None:
+    corpus = tmp_path / "corpus"
+    prepare_corpus(snapshot(), corpus)
+    search = corpus / "search.jsonl"
+    search.write_bytes(search.read_bytes().replace(b"modda", b"MODDA"))
+
+    with pytest.raises(ValueError, match="hash mismatch"):
+        Bm25Index.from_corpus(corpus)

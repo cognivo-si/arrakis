@@ -16,6 +16,7 @@ make check     # lint, format check, type check, tests
 | Path | Contents |
 | --- | --- |
 | `src/huquqim_ml/corpus/` | Capture a lex.uz slice, build a corpus from it, verify it |
+| `src/huquqim_ml/retrieval/` | BM25 ranking over a corpus's `search.jsonl` |
 | `src/huquqim_ml/contracts/` | JSON Schemas shared with the full-stack project |
 | `src/huquqim_ml/common/` | Deterministic file writing, hashing, search-text normalization |
 | `src/huquqim_ml/cli.py` | Command line entry point |
@@ -51,3 +52,13 @@ A corpus directory contains:
 `retrieved_at` comes from the raw page's modification time, because the crawler does not yet record download times. Copying the `lex_uz_data` folder resets that time, so a fresh capture from a copy gets a different `retrieved_at`. To get the same corpus, rebuild from the retained snapshot (`rebuild`), not by capturing again.
 
 `source_text` is the exact export text and is never normalized. `valid_from` is the act's entry-into-force date (`validity_provenance: act_entry_into_force`, `validity_reviewed: false`); article-level validity and legal review are still open.
+
+### Search
+
+`search` verifies a corpus against its manifest, builds a BM25 index (k1 = 1.2, b = 0.75) over `search.jsonl` in memory, and prints the top provisions with the corpus manifest hash:
+
+```bash
+uv run python -m huquqim_ml.cli search "$CORPUS" "Eng kam ish haqi" --top-k 8
+```
+
+Questions use the same normalization as `search.jsonl`, so apostrophe variants (oʻ, o‘, o’, o`) match. There is no stemming yet, so inflected forms such as *muddatda* and *muddatlari* do not match, and there is no score threshold, so an unrelated question can still return weak hits. Neither can be tuned until questions are labeled with their correct articles.
