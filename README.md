@@ -15,9 +15,39 @@ make check     # lint, format check, type check, tests
 
 | Path | Contents |
 | --- | --- |
-| `src/huquqim_ml/` | Python package |
-| `tests/` | Tests |
+| `src/huquqim_ml/corpus/` | Capture a lex.uz slice, build a corpus from it, verify it |
+| `src/huquqim_ml/contracts/` | JSON Schemas shared with the full-stack project |
+| `src/huquqim_ml/common/` | Deterministic file writing, hashing, search-text normalization |
+| `src/huquqim_ml/cli.py` | Command line entry point |
+| `tests/` | Tests, mirroring the package layout; synthetic fixtures in `tests/factories.py` |
 
 ## Data
 
 The legal source is the lex.uz crawl in the sibling `lex_uz_data` repository. Prepared corpora and other data artifacts are kept outside this repository and are never committed.
+
+### Wage corpus
+
+The first corpus is the wage chapter (chapter 15) of the Labor Code, document `-6257288`, in Uzbek Latin. Capture it from the Parquet export, then rebuild it from its own snapshot to confirm the output is reproducible:
+
+```bash
+uv run python -m huquqim_ml.cli prepare \
+  --source ../lex_uz_data/data/hf_parquet \
+  --raw-html ../lex_uz_data/data/raw/288/-6257288.html.gz \
+  "$OUT/wages"
+uv run python -m huquqim_ml.cli rebuild "$OUT/wages" "$OUT/wages-rebuilt"
+diff -rq "$OUT/wages" "$OUT/wages-rebuilt"   # no output: byte-identical
+uv run python -m huquqim_ml.cli verify "$OUT/wages"
+```
+
+A corpus directory contains:
+
+| File | Contents |
+| --- | --- |
+| `snapshot.json` | The captured rows, the Parquet shard hashes, and the raw page hash and download time |
+| `provisions.jsonl` | One row per article, valid against the `Provision` contract in `src/huquqim_ml/contracts/` |
+| `search.jsonl` | Lowercase search copies with apostrophe variants unified, keyed by `provision_version_id` |
+| `manifest.json` | SHA-256 and row count for each file above, and counts of excluded rows |
+
+`retrieved_at` comes from the raw page's modification time, because the crawler does not yet record download times. Copying the `lex_uz_data` folder resets that time, so a fresh capture from a copy gets a different `retrieved_at`. To get the same corpus, rebuild from the retained snapshot (`rebuild`), not by capturing again.
+
+`source_text` is the exact export text and is never normalized. `valid_from` is the act's entry-into-force date (`validity_provenance: act_entry_into_force`, `validity_reviewed: false`); article-level validity and legal review are still open.
