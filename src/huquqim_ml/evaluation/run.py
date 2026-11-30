@@ -6,7 +6,7 @@ from pathlib import Path
 
 from huquqim_ml.evaluation.cases import EvalCase
 from huquqim_ml.generate import Completer, build_request, generate, read_provisions
-from huquqim_ml.retrieval import DEFAULT_TOP_K, Bm25Index
+from huquqim_ml.retrieval import DEFAULT_ANALYZER, DEFAULT_TOP_K, Bm25Index
 
 COVERAGE_AT = (1, 5, 8)
 
@@ -34,6 +34,7 @@ def evaluate(
     cases: Sequence[EvalCase],
     *,
     top_k: int = DEFAULT_TOP_K,
+    analyzer: str = DEFAULT_ANALYZER,
     completer: Completer | None = None,
 ) -> tuple[list[CaseResult], str]:
     """Score every case; return the results and the corpus manifest SHA-256.
@@ -41,7 +42,7 @@ def evaluate(
     Without a ``completer`` only retrieval is scored. A case whose question matches
     no provision is ``limited`` without a model call, as in the ``ask`` command.
     """
-    index = Bm25Index.from_corpus(corpus)
+    index = Bm25Index.from_corpus(corpus, analyzer)
     provisions = read_provisions(corpus)
     unknown = sorted(
         {pid for case in cases for pid in case["required_provisions"]} - provisions.keys()

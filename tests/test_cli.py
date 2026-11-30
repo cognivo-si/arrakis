@@ -90,3 +90,18 @@ def test_cli_ask_reports_an_unreachable_model(
         )
     assert exit_info.value.code == 1
     assert capsys.readouterr().err.startswith("error:")
+
+
+def test_cli_search_accepts_an_analyzer(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    corpus = tmp_path / "corpus"
+    raw_html = write_export(tmp_path / "export")
+    main(
+        ["prepare", "--source", str(tmp_path / "export"), "--raw-html", str(raw_html), str(corpus)]
+    )
+    capsys.readouterr()
+
+    main(["search", str(corpus), "Mehnatga haqini", "--analyzer", "suffix"])
+
+    assert json.loads(capsys.readouterr().out)["hits"]
+    with pytest.raises(SystemExit):
+        main(["search", str(corpus), "x", "--analyzer", "porter"])

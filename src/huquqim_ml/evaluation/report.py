@@ -31,6 +31,11 @@ def summarize(results: Sequence[CaseResult]) -> dict[str, Any]:
             for k in sorted({k for r in results for k in r.covered_at})
         },
     }
+    # Unanswerable questions that match nothing stop before the model; a stemmer
+    # that raises coverage can lower this.
+    summary["retrieval"]["no_hits_when_unanswerable"] = _rate(
+        [r for r in results if r.expected_outcome != "answer"], lambda r: not r.retrieved
+    )
     if not with_model:
         return summary
 

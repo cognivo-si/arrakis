@@ -24,7 +24,7 @@ from huquqim_ml.generate import (
     generate,
     read_provisions,
 )
-from huquqim_ml.retrieval import DEFAULT_TOP_K, Bm25Index
+from huquqim_ml.retrieval import ANALYZERS, DEFAULT_ANALYZER, DEFAULT_TOP_K, Bm25Index
 
 
 def main(argv: list[str] | None = None) -> None:
@@ -49,11 +49,13 @@ def main(argv: list[str] | None = None) -> None:
     search.add_argument("corpus", type=Path)
     search.add_argument("question")
     search.add_argument("--top-k", type=int, default=DEFAULT_TOP_K)
+    search.add_argument("--analyzer", choices=ANALYZERS, default=DEFAULT_ANALYZER)
 
     ask = commands.add_parser("ask", help="retrieve, ask a local model, verify its citations")
     ask.add_argument("corpus", type=Path)
     ask.add_argument("question")
     ask.add_argument("--top-k", type=int, default=DEFAULT_TOP_K)
+    ask.add_argument("--analyzer", choices=ANALYZERS, default=DEFAULT_ANALYZER)
     ask.add_argument("--base-url", default="http://localhost:1234/v1")
     ask.add_argument("--model", default="qwen/qwen3.5-9b")
     ask.add_argument("--timeout", type=float, default=60.0)
@@ -65,6 +67,7 @@ def main(argv: list[str] | None = None) -> None:
     evaluation.add_argument("cases", type=Path, help="JSON Lines of labeled cases")
     evaluation.add_argument("output", type=Path, help="new report directory")
     evaluation.add_argument("--top-k", type=int, default=DEFAULT_TOP_K)
+    evaluation.add_argument("--analyzer", choices=ANALYZERS, default=DEFAULT_ANALYZER)
     evaluation.add_argument("--retrieval-only", action="store_true", help="skip the model")
     evaluation.add_argument("--base-url", default="http://localhost:1234/v1")
     evaluation.add_argument("--model", default="qwen/qwen3.5-9b")
@@ -85,7 +88,7 @@ def main(argv: list[str] | None = None) -> None:
         elif args.command == "evaluate":
             result = _evaluate(args)
         else:
-            index = Bm25Index.from_corpus(args.corpus)
+            index = Bm25Index.from_corpus(args.corpus, args.analyzer)
             result = {
                 "corpus_manifest_sha256": index.corpus_manifest_sha256,
                 "hits": [asdict(hit) for hit in index.search(args.question, args.top_k)],
@@ -96,7 +99,7 @@ def main(argv: list[str] | None = None) -> None:
 
 
 def _ask(args: argparse.Namespace) -> dict[str, Any]:
-    index = Bm25Index.from_corpus(args.corpus)
+    index = Bm25Index.from_corpus(args.corpus, args.analyzer)
     hits = index.search(args.question, args.top_k)
     if not hits:
         return {"outcome": "limited", "reason": "no matching provisions", "hits": []}
@@ -130,13 +133,15 @@ def _ask(args: argparse.Namespace) -> dict[str, Any]:
 def _evaluate(args: argparse.Namespace) -> dict[str, Any]:
     cases, cases_sha256 = load_cases(args.cases)
     client = None if args.retrieval_only else ChatClient(args.base_url, args.model, args.timeout)
-    results, manifest = evaluate(args.corpus, cases, top_k=args.top_k, completer=client)
+    results, manifest = evaluate(
+        args.corpus, cases, top_k=args.top_k, analyzer=args.analyzer, completer=client
+    )
     lineage = {
         "source": source_revision(Path(__file__).resolve().parent),
         "corpus_manifest_sha256": manifest,
         "cases_file": args.cases.name,
         "cases_sha256": cases_sha256,
-        "retrieval": {"method": "bm25", "top_k": args.top_k},
+        "retrieval": {"method": "bm25", "analyzer": args.analyzer, "top_k": args.top_k},
         "model": None if client is None else client.model,
         "prompt_version": None if client is None else PROMPT_VERSION,
     }
