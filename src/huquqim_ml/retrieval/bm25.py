@@ -15,6 +15,7 @@ from pathlib import Path
 
 from huquqim_ml.common.text import search_copy
 from huquqim_ml.corpus import verify_corpus
+from huquqim_ml.retrieval.analyzers import DEFAULT_ANALYZER, term_function
 
 K1 = 1.2
 B = 0.75
@@ -43,13 +44,16 @@ class Bm25Index:
         documents: dict[str, str],
         locators: dict[str, str] | None = None,
         corpus_manifest_sha256: str | None = None,
+        analyzer: str = DEFAULT_ANALYZER,
     ) -> None:
         """Index ``documents``, a mapping of provision ID to search text."""
         if not documents:
             raise ValueError("cannot index an empty corpus")
         self.corpus_manifest_sha256 = corpus_manifest_sha256
+        self.analyzer = analyzer
+        self._term = term_function(analyzer)
         self._locators = locators or {}
-        self._terms = {pid: Counter(tokenize(text)) for pid, text in documents.items()}
+        self._terms = {pid: Counter(self._analyze(text)) for pid, text in documents.items()}
         self._lengths = {pid: sum(terms.values()) for pid, terms in self._terms.items()}
         self._average_length = sum(self._lengths.values()) / len(self._lengths)
         frequency: Counter[str] = Counter()
@@ -61,7 +65,7 @@ class Bm25Index:
         }
 
     @classmethod
-    def from_corpus(cls, directory: Path) -> "Bm25Index":
+    def from_corpus(cls, directory: Path, analyzer: str = DEFAULT_ANALYZER) -> "Bm25Index":
         """Verify the corpus at ``directory`` against its manifest, then index it."""
         verify_corpus(directory)
         searches = _read_jsonl(directory / "search.jsonl")
@@ -70,13 +74,17 @@ class Bm25Index:
             {row["provision_version_id"]: row["search_text"] for row in searches},
             {row["provision_version_id"]: row["article_locator"] for row in provisions},
             sha256((directory / "manifest.json").read_bytes()).hexdigest(),
+            analyzer,
         )
+
+    def _analyze(self, text: str) -> list[str]:
+        return [self._term(token) for token in tokenize(text)]
 
     def search(self, query: str, top_k: int = DEFAULT_TOP_K) -> list[Hit]:
         """Return up to ``top_k`` provisions sharing at least one term with ``query``."""
         if top_k < 1:
             raise ValueError("top_k must be at least 1")
-        query_terms = [term for term in dict.fromkeys(tokenize(query)) if term in self._idf]
+        query_terms = [term for term in dict.fromkeys(self._analyze(query)) if term in self._idf]
         scores: dict[str, float] = {}
         for pid, terms in self._terms.items():
             norm = K1 * (1 - B + B * self._lengths[pid] / self._average_length)

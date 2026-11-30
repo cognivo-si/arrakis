@@ -7,7 +7,7 @@ from pathlib import Path
 
 from huquqim_ml.evaluation.cases import EvalCase
 from huquqim_ml.generate import Completer, build_request, generate, read_provisions
-from huquqim_ml.retrieval import DEFAULT_TOP_K, Bm25Index
+from huquqim_ml.retrieval import DEFAULT_ANALYZER, DEFAULT_TOP_K, Bm25Index
 
 COVERAGE_AT = (1, 3, 5, 8)
 WARM_UP_SCHEMA = {
@@ -51,6 +51,7 @@ def evaluate(
     cases: Sequence[EvalCase],
     *,
     top_k: int = DEFAULT_TOP_K,
+    analyzer: str = DEFAULT_ANALYZER,
     completer: Completer | None = None,
 ) -> EvaluationRun:
     """Score every case against the corpus.
@@ -60,7 +61,7 @@ def evaluate(
     One untimed warm-up call comes first, so a cold model does not inflate the
     first case; its duration is reported separately.
     """
-    index = Bm25Index.from_corpus(corpus)
+    index = Bm25Index.from_corpus(corpus, analyzer)
     provisions = read_provisions(corpus)
     unknown = sorted(
         {pid for case in cases for pid in case["required_provisions"]} - provisions.keys()

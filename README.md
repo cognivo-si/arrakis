@@ -63,7 +63,17 @@ A corpus directory contains:
 uv run python -m huquqim_ml.cli search "$CORPUS" "Eng kam ish haqi" --top-k 8
 ```
 
-Questions use the same normalization as `search.jsonl`, so apostrophe variants (oʻ, o‘, o’, o`) match. There is no stemming yet, so inflected forms such as *muddatda* and *muddatlari* do not match, and there is no score threshold, so an unrelated question can still return weak hits. Neither can be tuned until questions are labeled with their correct articles.
+Questions use the same normalization as `search.jsonl`, so apostrophe variants (oʻ, o‘, o’, o`) match. There is no score threshold, so an unrelated question can still return weak hits.
+
+`--analyzer` (on `search`, `ask` and `evaluate`) chooses how words become index terms. It applies to documents and questions alike and is recorded in evaluation lineage:
+
+| Analyzer | Effect |
+| --- | --- |
+| `exact` (default) | Word forms as written, so *muddatda* does not match *muddatlari* |
+| `prefix5` | First five characters, so *muddatda* and *muddatlari* both become *mudda* |
+| `suffix` | Strips common noun endings, so both become *muddat*. First-person *-im* is kept because it would cut *xodim* (employee) to *xod*, and as a result *haqimni* does not match *haqi* |
+
+On 11 unreviewed draft questions, both stemmers raised coverage@1 from 5/7 to 6/7. They also gave an off-topic car-warranty question 8 hits where `exact` found none: *muddati* (period) now matches wage articles, so the question reaches the model instead of stopping at retrieval. The default stays `exact` until labeled cases can weigh both effects.
 
 ### Generate contract
 
@@ -96,7 +106,7 @@ uv run python -m huquqim_ml.cli evaluate "$CORPUS" cases.jsonl "$OUT/eval-qwen" 
 
 The report directory is write-once. It holds `report.json` (summary, gates and lineage) and `cases.jsonl` (one result per case).
 
-- **Retrieval:** `coverage@k` (k = 1, 3, 5, 8) is the share of answerable cases whose required provisions all appear in the top k.
+- **Retrieval:** `coverage@k` (k = 1, 3, 5, 8) is the share of answerable cases whose required provisions all appear in the top k. `no_hits_when_unanswerable` is the share of cases that should be refused where BM25 finds nothing, so the question stops before the model. Compare both when choosing an analyzer. On the 29-article wage corpus almost any off-topic question matches nothing, but across all of lex.uz most questions match some law, so this rate will fall close to zero there. Treat it as a diagnostic, not a safeguard: off-topic questions are stopped by the domain policy, the model's abstention and risk flags.
 - **Generation:** outcome accuracy, answered when expected, false referral, risk recall, correct abstention, claims kept, drops by reason, invalid replies and latency percentiles.
 - **Latency:** before the first case the run makes one untimed warm-up call and reports it as `warmup_seconds`. The client streams, so each case also records time to first token and prompt and reply token counts. Time to first token is mostly prompt reading, and the rest is reply writing.
 - **Gates:** risk recall ≥ 0.98, correct abstention ≥ 0.90 and p95 latency ≤ 10 s. The unsupported-interpretation gate stays open until a lawyer audits the answers.

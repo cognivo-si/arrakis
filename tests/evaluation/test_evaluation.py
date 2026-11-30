@@ -138,6 +138,7 @@ def test_retrieval_only_scores_coverage(corpus: Path) -> None:
     assert [r.covered_at[5] for r in results] == [True, True, False, False]
     assert summary["retrieval"]["coverage@1"] == {"value": 0.3333, "n": 3}
     assert summary["retrieval"]["coverage@5"] == {"value": 0.6667, "n": 3}
+    assert summary["retrieval"]["no_hits_when_unanswerable"] == {"value": 1.0, "n": 1}
     assert "generation" not in summary
     assert run.warmup_seconds is None
 
@@ -195,7 +196,7 @@ def test_scores_outcomes_and_gates_with_a_model(corpus: Path) -> None:
 
 
 def test_gates_without_cases_are_not_passed() -> None:
-    assert summarize([])["retrieval"] == {}
+    assert summarize([])["retrieval"] == {"no_hits_when_unanswerable": {"value": None, "n": 0}}
 
 
 def test_nearest_rank_percentile() -> None:
@@ -228,5 +229,6 @@ def test_cli_evaluate_retrieval_only_records_lineage(
     assert lineage["cases_file"] == "cases.jsonl"
     assert len(lineage["cases_sha256"]) == 64
     assert lineage["model"] is None and lineage["prompt_version"] is None
+    assert lineage["retrieval"] == {"method": "bm25", "analyzer": "exact", "top_k": 8}
     assert set(lineage["source"]) == {"commit", "dirty"}
     assert report["summary"]["retrieval"]["coverage@1"] == {"value": 1.0, "n": 1}
