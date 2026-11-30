@@ -7,7 +7,7 @@ from jsonschema import Draft7Validator
 from huquqim_ml.common.io import sha256_hex
 from huquqim_ml.contracts import load_schema
 from huquqim_ml.corpus import prepare_corpus, read_snapshot
-from tests.factories import TEXT, article, read_rows, snapshot, tree
+from tests.factories import DOCUMENT, TEXT, article, read_rows, snapshot, tree
 
 
 @pytest.fixture(scope="module")
@@ -92,7 +92,7 @@ def test_never_replaces_existing_output(tmp_path: Path) -> None:
         ("status", "R", "not in force"),
         ("other_lang_fallback", True, "not original HTML"),
         ("url", "https://example.com/doc", "not on lex.uz"),
-        ("id", 123, "does not match its slice"),
+        ("id", 123, "does not match its scope"),
     ],
 )
 def test_rejects_an_out_of_scope_document(
@@ -106,5 +106,32 @@ def test_rejects_an_out_of_scope_document(
 
 
 def test_rejects_an_article_outside_the_slice(tmp_path: Path) -> None:
-    with pytest.raises(ValueError, match="outside the snapshot slice"):
+    with pytest.raises(ValueError, match="outside its scope"):
         prepare_corpus(snapshot(article(10, "1", chapter="1-bob. Umumiy qoidalar")), tmp_path / "c")
+
+
+def test_rejects_an_unsupported_snapshot_version(tmp_path: Path) -> None:
+    data = snapshot()
+    data["schema_version"] = "9"
+
+    with pytest.raises(ValueError, match="unsupported snapshot schema version: 9"):
+        prepare_corpus(data, tmp_path / "corpus")
+
+
+def test_rejects_a_version_2_snapshot_with_a_repeated_document(tmp_path: Path) -> None:
+    entry = {
+        "scope": {"document_id": DOCUMENT["id"], "chapter": None},
+        "document": dict(DOCUMENT),
+        "raw_html": {"name": "-6257288.html.gz", "sha256": "b" * 64},
+        "retrieved_at": "2026-11-21T23:05:56Z",
+        "articles": [article(10, "153")],
+    }
+    data = {
+        "schema_version": "2",
+        "corpus": {"name": "twice", "language": "uz_latn"},
+        "source": {"parquet_shards": []},
+        "documents": [entry, entry],
+    }
+
+    with pytest.raises(ValueError, match="distinct documents"):
+        prepare_corpus(data, tmp_path / "corpus")

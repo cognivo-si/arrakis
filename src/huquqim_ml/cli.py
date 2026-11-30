@@ -1,6 +1,6 @@
 """Command line: capture, rebuild, verify, search, ask and evaluate prepared corpora.
 
-python -m huquqim_ml.cli prepare --source PARQUET_ROOT --raw-html PAGE OUTPUT
+python -m huquqim_ml.cli prepare --source PARQUET_ROOT --raw-root RAW_DIR [--corpus NAME] OUTPUT
 python -m huquqim_ml.cli rebuild CORPUS OUTPUT
 python -m huquqim_ml.cli verify CORPUS
 python -m huquqim_ml.cli search CORPUS QUESTION [--top-k N]
@@ -15,7 +15,13 @@ from dataclasses import asdict
 from pathlib import Path
 from typing import Any
 
-from huquqim_ml.corpus import capture_snapshot, prepare_corpus, read_snapshot, verify_corpus
+from huquqim_ml.corpus import (
+    CORPUS_SPECS,
+    capture_snapshot,
+    prepare_corpus,
+    read_snapshot,
+    verify_corpus,
+)
 from huquqim_ml.evaluation import evaluate, load_cases, source_revision, write_report
 from huquqim_ml.generate import (
     PROMPT_VERSION,
@@ -31,11 +37,12 @@ def main(argv: list[str] | None = None) -> None:
     parser = argparse.ArgumentParser(prog="huquqim_ml.cli", description=__doc__.splitlines()[0])
     commands = parser.add_subparsers(dest="command", required=True)
 
-    prepare = commands.add_parser("prepare", help="capture the wage slice and build a corpus")
+    prepare = commands.add_parser("prepare", help="capture a corpus spec and build it")
     prepare.add_argument("--source", type=Path, required=True, help="root of the Parquet export")
     prepare.add_argument(
-        "--raw-html", type=Path, required=True, help="downloaded lex.uz page of the document"
+        "--raw-root", type=Path, required=True, help="crawler raw folder (<nnn>/<id>.html.gz)"
     )
+    prepare.add_argument("--corpus", choices=sorted(CORPUS_SPECS), default="wages")
     prepare.add_argument("output", type=Path, help="new corpus directory")
 
     rebuild = commands.add_parser("rebuild", help="rebuild a corpus from its own snapshot")
@@ -77,7 +84,7 @@ def main(argv: list[str] | None = None) -> None:
     result: Any
     try:
         if args.command == "prepare":
-            snapshot = capture_snapshot(args.source, args.raw_html)
+            snapshot = capture_snapshot(args.source, args.raw_root, CORPUS_SPECS[args.corpus])
             result = prepare_corpus(snapshot, args.output)
         elif args.command == "rebuild":
             result = prepare_corpus(read_snapshot(args.corpus), args.output)
