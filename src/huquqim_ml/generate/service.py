@@ -19,6 +19,9 @@ class Generation:
     model_revision: str
     prompt_version: str
     seconds: float
+    first_token_seconds: float | None = None
+    prompt_tokens: int | None = None
+    completion_tokens: int | None = None
 
 
 def generate(request: GenerateRequest, completer: Completer) -> Generation:
@@ -28,12 +31,23 @@ def generate(request: GenerateRequest, completer: Completer) -> Generation:
     """
     passage_count = len(request["passages"])
     started = time.monotonic()
-    reply_text = completer.complete(build_messages(request), reply_schema(passage_count))
+    completion = completer.complete(build_messages(request), reply_schema(passage_count))
+    reply_text = completion.text
     seconds = round(time.monotonic() - started, 3)
 
     response = _to_response(request, reply_text, completer.model)
     verification = verify_response(request, reply_text if response is None else response)
-    return Generation(reply_text, response, verification, completer.model, PROMPT_VERSION, seconds)
+    return Generation(
+        reply_text,
+        response,
+        verification,
+        completer.model,
+        PROMPT_VERSION,
+        seconds,
+        first_token_seconds=completion.first_token_seconds,
+        prompt_tokens=completion.prompt_tokens,
+        completion_tokens=completion.completion_tokens,
+    )
 
 
 def _to_response(

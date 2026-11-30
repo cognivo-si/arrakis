@@ -1,5 +1,6 @@
 """Run labeled cases through retrieval and, optionally, a model plus the citation check."""
 
+import time
 from collections.abc import Sequence
 from dataclasses import dataclass, field, replace
 from pathlib import Path
@@ -8,7 +9,13 @@ from huquqim_ml.evaluation.cases import EvalCase
 from huquqim_ml.generate import Completer, build_request, generate, read_provisions
 from huquqim_ml.retrieval import DEFAULT_TOP_K, Bm25Index
 
-COVERAGE_AT = (1, 5, 8)
+COVERAGE_AT = (1, 3, 5, 8)
+WARM_UP_SCHEMA = {
+    "type": "object",
+    "additionalProperties": False,
+    "required": ["ok"],
+    "properties": {"ok": {"type": "boolean"}},
+}
 
 
 @dataclass(frozen=True)
@@ -26,7 +33,17 @@ class CaseResult:
     risk_flags: list[str] = field(default_factory=list)
     invalid: str | None = None
     seconds: float | None = None
+    first_token_seconds: float | None = None
+    prompt_tokens: int | None = None
+    completion_tokens: int | None = None
     error: str | None = None
+
+
+@dataclass(frozen=True)
+class EvaluationRun:
+    results: list[CaseResult]
+    corpus_manifest_sha256: str
+    warmup_seconds: float | None = None
 
 
 def evaluate(
@@ -35,11 +52,13 @@ def evaluate(
     *,
     top_k: int = DEFAULT_TOP_K,
     completer: Completer | None = None,
-) -> tuple[list[CaseResult], str]:
-    """Score every case; return the results and the corpus manifest SHA-256.
+) -> EvaluationRun:
+    """Score every case against the corpus.
 
     Without a ``completer`` only retrieval is scored. A case whose question matches
     no provision is ``limited`` without a model call, as in the ``ask`` command.
+    One untimed warm-up call comes first, so a cold model does not inflate the
+    first case; its duration is reported separately.
     """
     index = Bm25Index.from_corpus(corpus)
     provisions = read_provisions(corpus)
@@ -49,6 +68,7 @@ def evaluate(
     if unknown:
         raise ValueError(f"labels name provisions that are not in the corpus: {unknown}")
     manifest = index.corpus_manifest_sha256 or ""
+    warmup_seconds = None if completer is None else _warm_up(completer)
 
     results = []
     for case in cases:
@@ -99,6 +119,15 @@ def evaluate(
                 risk_flags=list(verification.risk_flags),
                 invalid=verification.invalid,
                 seconds=generation.seconds,
+                first_token_seconds=generation.first_token_seconds,
+                prompt_tokens=generation.prompt_tokens,
+                completion_tokens=generation.completion_tokens,
             )
         )
-    return results, manifest
+    return EvaluationRun(results, manifest, warmup_seconds)
+
+
+def _warm_up(completer: Completer) -> float:
+    started = time.monotonic()
+    completer.complete([{"role": "user", "content": "Reply with ok set to true."}], WARM_UP_SCHEMA)
+    return round(time.monotonic() - started, 3)

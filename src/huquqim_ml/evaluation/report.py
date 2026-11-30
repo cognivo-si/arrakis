@@ -9,7 +9,7 @@ from pathlib import Path
 from typing import Any
 
 from huquqim_ml.common.io import json_line, json_lines, write_new_directory
-from huquqim_ml.evaluation.run import CaseResult
+from huquqim_ml.evaluation.run import CaseResult, EvaluationRun
 
 REPORT_SCHEMA_VERSION = "1"
 
@@ -19,7 +19,7 @@ CORRECT_ABSTENTION_MIN = 0.90
 LATENCY_P95_MAX_SECONDS = 10.0
 
 
-def summarize(results: Sequence[CaseResult]) -> dict[str, Any]:
+def summarize(results: Sequence[CaseResult], warmup_seconds: float | None = None) -> dict[str, Any]:
     """Aggregate metrics; generation metrics appear only when a model was used."""
     with_model = any(r.outcome is not None or r.error is not None for r in results)
     answerable = [r for r in results if r.required_provisions]
@@ -39,7 +39,9 @@ def summarize(results: Sequence[CaseResult]) -> dict[str, Any]:
         outcome: [r for r in scored if r.expected_outcome == outcome]
         for outcome in ("answer", "limited", "professional_help")
     }
-    seconds = sorted(r.seconds for r in scored if r.model_called and r.seconds is not None)
+    called = [r for r in scored if r.model_called]
+    seconds = sorted(r.seconds for r in called if r.seconds is not None)
+    first_token = sorted(r.first_token_seconds for r in called if r.first_token_seconds is not None)
     dropped: Counter[str] = Counter()
     for r in scored:
         dropped.update(r.dropped)
@@ -59,6 +61,14 @@ def summarize(results: Sequence[CaseResult]) -> dict[str, Any]:
         "claims_dropped": dict(sorted(dropped.items())),
         "invalid_replies": sum(r.invalid is not None for r in scored),
         "latency_seconds": {"p50": _percentile(seconds, 50), "p95": p95, "n": len(seconds)},
+        "first_token_seconds": {
+            "p50": _percentile(first_token, 50),
+            "p95": _percentile(first_token, 95),
+            "n": len(first_token),
+        },
+        "mean_prompt_tokens": _mean([r.prompt_tokens for r in called]),
+        "mean_completion_tokens": _mean([r.completion_tokens for r in called]),
+        "warmup_seconds": warmup_seconds,
     }
     summary["gates"] = {
         "risk_recall": _gate(risk_recall["value"], RISK_RECALL_MIN, at_least=True),
@@ -69,16 +79,12 @@ def summarize(results: Sequence[CaseResult]) -> dict[str, Any]:
     return summary
 
 
-def write_report(
-    output: Path,
-    results: Sequence[CaseResult],
-    lineage: dict[str, Any],
-) -> dict[str, Any]:
+def write_report(output: Path, run: EvaluationRun, lineage: dict[str, Any]) -> dict[str, Any]:
     """Write ``report.json`` and ``cases.jsonl`` into a new directory; return the report."""
     report: dict[str, Any] = {
         "schema_version": REPORT_SCHEMA_VERSION,
         "lineage": lineage,
-        "summary": summarize(results),
+        "summary": summarize(run.results, run.warmup_seconds),
     }
     if report["summary"]["reviewed_cases"] < report["summary"]["cases"]:
         report["warning"] = "some labels are unreviewed drafts; do not use for promotion"
@@ -86,7 +92,7 @@ def write_report(
         output,
         {
             "report.json": json_line(report),
-            "cases.jsonl": json_lines(asdict(r) for r in results),
+            "cases.jsonl": json_lines(asdict(r) for r in run.results),
         },
     )
     return report
@@ -107,6 +113,11 @@ def _git(repository: Path, *args: str) -> str:
         ["git", "-C", str(repository), *args], capture_output=True, text=True, check=True
     )
     return completed.stdout.strip()
+
+
+def _mean(values: Sequence[int | None]) -> float | None:
+    known = [value for value in values if value is not None]
+    return round(sum(known) / len(known), 1) if known else None
 
 
 def _covered_at(k: int) -> Callable[[CaseResult], bool]:

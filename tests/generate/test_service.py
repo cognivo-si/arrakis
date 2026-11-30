@@ -11,6 +11,7 @@ from jsonschema import Draft7Validator
 
 from huquqim_ml.generate import (
     ChatClient,
+    Completion,
     GenerateRequest,
     build_messages,
     generate,
@@ -30,9 +31,9 @@ class FakeModel:
     model: str = "fake-llm-1"
     calls: list[tuple[list[dict[str, str]], dict[str, Any]]] = field(default_factory=list)
 
-    def complete(self, messages: list[dict[str, str]], schema: dict[str, Any]) -> str:
+    def complete(self, messages: list[dict[str, str]], schema: dict[str, Any]) -> Completion:
         self.calls.append((messages, schema))
-        return self.reply
+        return Completion(self.reply)
 
 
 def reply(*citations: tuple[int, str], **changes: Any) -> str:
@@ -139,14 +140,19 @@ def chat_server() -> Iterator[tuple[str, list[dict[str, Any]]]]:
                     "body": json.loads(self.rfile.read(int(self.headers["Content-Length"]))),
                 }
             )
-            payload = json.dumps(
-                {"choices": [{"message": {"role": "assistant", "content": reply((1, GOOD_QUOTE))}}]}
-            ).encode()
+            # Stream the reply in two pieces, then usage, as OpenAI-compatible servers do.
+            text = reply((1, GOOD_QUOTE))
+            chunks = [
+                {"choices": [{"delta": {"role": "assistant"}}]},
+                {"choices": [{"delta": {"content": text[:20]}}]},
+                {"choices": [{"delta": {"content": text[20:]}}]},
+                {"choices": [], "usage": {"prompt_tokens": 321, "completion_tokens": 45}},
+            ]
+            payload = "".join(f"data: {json.dumps(c)}\n\n" for c in chunks) + "data: [DONE]\n\n"
             self.send_response(200)
-            self.send_header("Content-Type", "application/json")
-            self.send_header("Content-Length", str(len(payload)))
+            self.send_header("Content-Type", "text/event-stream")
             self.end_headers()
-            self.wfile.write(payload)
+            self.wfile.write(payload.encode())
 
         def log_message(self, *args: Any) -> None:
             pass
@@ -176,3 +182,17 @@ def test_chat_client_sends_a_deterministic_schema_constrained_request(
     )
     assert body["response_format"]["type"] == "json_schema"
     assert body["response_format"]["json_schema"]["schema"] == reply_schema(1)
+
+
+def test_chat_client_streams_and_reports_tokens_and_first_token_time(
+    chat_server: tuple[str, list[dict[str, Any]]],
+) -> None:
+    base_url, received = chat_server
+
+    result = generate(REQUEST, ChatClient(base_url, "qwen/qwen3.5-9b", timeout=5))
+
+    assert received[0]["body"]["stream"] is True
+    assert received[0]["body"]["stream_options"] == {"include_usage": True}
+    assert (result.prompt_tokens, result.completion_tokens) == (321, 45)
+    assert result.first_token_seconds is not None
+    assert 0 <= result.first_token_seconds <= result.seconds
