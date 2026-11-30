@@ -1,9 +1,20 @@
 """A minimal client for OpenAI-compatible chat servers (LM Studio, vLLM, llama.cpp)."""
 
 import json
+import time
 import urllib.request
 from dataclasses import dataclass
 from typing import Any, Protocol
+
+
+@dataclass(frozen=True)
+class Completion:
+    """A model reply and, when the server reports them, its timing and token counts."""
+
+    text: str
+    first_token_seconds: float | None = None
+    prompt_tokens: int | None = None
+    completion_tokens: int | None = None
 
 
 class Completer(Protocol):
@@ -12,21 +23,25 @@ class Completer(Protocol):
         """Model identifier, recorded as ``model_revision``."""
         ...
 
-    def complete(self, messages: list[dict[str, str]], schema: dict[str, Any]) -> str:
-        """Return the model's reply text, constrained to ``schema``."""
+    def complete(self, messages: list[dict[str, str]], schema: dict[str, Any]) -> Completion:
+        """Return the model's reply, constrained to ``schema``."""
         ...
 
 
 @dataclass(frozen=True)
 class ChatClient:
-    """Calls ``POST {base_url}/chat/completions`` at temperature 0 with a JSON schema."""
+    """Streams ``POST {base_url}/chat/completions`` at temperature 0 with a JSON schema.
+
+    Streaming separates the time to the first token (reading the prompt) from the
+    time spent writing the reply, which have different fixes.
+    """
 
     base_url: str
     model: str
     timeout: float = 60.0
     max_tokens: int = 2048
 
-    def complete(self, messages: list[dict[str, str]], schema: dict[str, Any]) -> str:
+    def complete(self, messages: list[dict[str, str]], schema: dict[str, Any]) -> Completion:
         body = {
             "model": self.model,
             "messages": messages,
@@ -34,6 +49,8 @@ class ChatClient:
             "max_tokens": self.max_tokens,
             # Without this, Qwen3.5 in LM Studio puts the reply in reasoning_content.
             "reasoning_effort": "none",
+            "stream": True,
+            "stream_options": {"include_usage": True},
             "response_format": {
                 "type": "json_schema",
                 "json_schema": {"name": "generate_reply", "strict": True, "schema": schema},
@@ -44,7 +61,26 @@ class ChatClient:
             data=json.dumps(body, ensure_ascii=False).encode("utf-8"),
             headers={"Content-Type": "application/json"},
         )
+        started = time.monotonic()
+        first_token: float | None = None
+        pieces: list[str] = []
+        usage: dict[str, Any] = {}
         with urllib.request.urlopen(request, timeout=self.timeout) as response:
-            reply = json.load(response)
-        content: str | None = reply["choices"][0]["message"].get("content")
-        return content or ""
+            for raw in response:
+                line = raw.decode("utf-8").strip()
+                if not line.startswith("data: ") or line == "data: [DONE]":
+                    continue
+                chunk = json.loads(line.removeprefix("data: "))
+                usage = chunk.get("usage") or usage
+                for choice in chunk.get("choices") or []:
+                    piece = (choice.get("delta") or {}).get("content")
+                    if piece:
+                        if first_token is None:
+                            first_token = round(time.monotonic() - started, 3)
+                        pieces.append(piece)
+        return Completion(
+            "".join(pieces),
+            first_token_seconds=first_token,
+            prompt_tokens=usage.get("prompt_tokens"),
+            completion_tokens=usage.get("completion_tokens"),
+        )

@@ -9,6 +9,7 @@ from huquqim_ml.cli import main
 from huquqim_ml.corpus import prepare_corpus
 from huquqim_ml.evaluation import evaluate, load_cases, summarize, write_report
 from huquqim_ml.evaluation.report import _percentile
+from huquqim_ml.generate import Completion
 from tests.factories import article, snapshot
 
 PADDING = " Bu qator faqat test uchun yozilgan va huquqiy manba emas."
@@ -57,14 +58,14 @@ class ScriptedModel:
     model: str = "scripted-llm"
     calls: int = 0
 
-    def complete(self, messages: list[dict[str, str]], schema: dict[str, Any]) -> str:
+    def complete(self, messages: list[dict[str, str]], schema: dict[str, Any]) -> Completion:
         self.calls += 1
         question = messages[-1]["content"].split("\n", 1)[0]
         for keyword, reply in self.replies.items():
             if keyword in question:
                 if reply is None:
                     raise ConnectionRefusedError("model server is down")
-                return reply
+                return Completion(reply)
         raise AssertionError(f"no scripted reply for {question}")
 
 
