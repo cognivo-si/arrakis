@@ -1,0 +1,81 @@
+"""Run one Generate request through a model and verify what comes back."""
+
+import json
+import time
+from dataclasses import dataclass
+from typing import Any
+
+from huquqim_ml.generate.client import Completer
+from huquqim_ml.generate.prompt import PROMPT_VERSION, build_messages, reply_schema
+from huquqim_ml.generate.request import GenerateRequest
+from huquqim_ml.generate.verify import Verification, verify_response
+
+
+@dataclass(frozen=True)
+class Generation:
+    reply_text: str
+    response: dict[str, Any] | None
+    verification: Verification
+    model_revision: str
+    prompt_version: str
+    seconds: float
+
+
+def generate(request: GenerateRequest, completer: Completer) -> Generation:
+    """Ask the model, turn its reply into a ``GenerateResponse``, and verify it.
+
+    Network errors propagate; the caller decides how to degrade.
+    """
+    passage_count = len(request["passages"])
+    started = time.monotonic()
+    reply_text = completer.complete(build_messages(request), reply_schema(passage_count))
+    seconds = round(time.monotonic() - started, 3)
+
+    response = _to_response(request, reply_text, completer.model)
+    verification = verify_response(request, reply_text if response is None else response)
+    return Generation(reply_text, response, verification, completer.model, PROMPT_VERSION, seconds)
+
+
+def _to_response(
+    request: GenerateRequest, reply_text: str, model_revision: str
+) -> dict[str, Any] | None:
+    """Map passage numbers to IDs and add the fields the service owns; None if unusable."""
+    try:
+        reply = json.loads(reply_text)
+    except json.JSONDecodeError:
+        return None
+    if not isinstance(reply, dict) or not isinstance(reply.get("claims"), list):
+        return None
+    ids = [p["provision_version_id"] for p in request["passages"]]
+    claims = []
+    for claim in reply["claims"]:
+        citations = [
+            {
+                "provision_version_id": _passage_id(ids, citation.get("passage")),
+                "quote": citation.get("quote"),
+            }
+            for citation in (claim.get("citations") or [])
+            if isinstance(citation, dict)
+        ]
+        claims.append({"text": claim.get("text"), "citations": citations})
+    return {
+        "request_id": request["request_id"],
+        "model_revision": model_revision,
+        "abstain": reply.get("abstain"),
+        "claims": claims,
+        "follow_up_question": reply.get("follow_up_question"),
+        "risk_flags": _unique(reply.get("risk_flags")),
+    }
+
+
+def _unique(values: object) -> object:
+    """Drop repeated flags, keeping first-seen order; leave anything else to the schema check."""
+    if isinstance(values, list) and all(isinstance(value, str) for value in values):
+        return list(dict.fromkeys(values))
+    return values
+
+
+def _passage_id(ids: list[str], number: object) -> str:
+    if isinstance(number, int) and not isinstance(number, bool) and 1 <= number <= len(ids):
+        return ids[number - 1]
+    return f"invalid-passage-{number}"

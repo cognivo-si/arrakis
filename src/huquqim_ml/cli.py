@@ -1,18 +1,21 @@
-"""Command line: capture, rebuild, verify and search prepared corpora.
+"""Command line: capture, rebuild, verify, search and ask prepared corpora.
 
 python -m huquqim_ml.cli prepare --source PARQUET_ROOT --raw-html PAGE OUTPUT
 python -m huquqim_ml.cli rebuild CORPUS OUTPUT
 python -m huquqim_ml.cli verify CORPUS
 python -m huquqim_ml.cli search CORPUS QUESTION [--top-k N]
+python -m huquqim_ml.cli ask CORPUS QUESTION [--base-url URL] [--model NAME]
 """
 
 import argparse
 import json
+import uuid
 from dataclasses import asdict
 from pathlib import Path
 from typing import Any
 
 from huquqim_ml.corpus import capture_snapshot, prepare_corpus, read_snapshot, verify_corpus
+from huquqim_ml.generate import ChatClient, build_request, generate, read_provisions
 from huquqim_ml.retrieval import DEFAULT_TOP_K, Bm25Index
 
 
@@ -39,6 +42,16 @@ def main(argv: list[str] | None = None) -> None:
     search.add_argument("question")
     search.add_argument("--top-k", type=int, default=DEFAULT_TOP_K)
 
+    ask = commands.add_parser("ask", help="retrieve, ask a local model, verify its citations")
+    ask.add_argument("corpus", type=Path)
+    ask.add_argument("question")
+    ask.add_argument("--top-k", type=int, default=DEFAULT_TOP_K)
+    ask.add_argument("--base-url", default="http://localhost:1234/v1")
+    ask.add_argument("--model", default="qwen/qwen3.5-9b")
+    ask.add_argument("--timeout", type=float, default=60.0)
+    ask.add_argument("--domain", default="wages")
+    ask.add_argument("--locale", default="uz_latn", choices=["uz_latn", "uz_cyrl", "ru"])
+
     args = parser.parse_args(argv)
     result: Any
     try:
@@ -49,6 +62,8 @@ def main(argv: list[str] | None = None) -> None:
             result = prepare_corpus(read_snapshot(args.corpus), args.output)
         elif args.command == "verify":
             result = verify_corpus(args.corpus)
+        elif args.command == "ask":
+            result = _ask(args)
         else:
             index = Bm25Index.from_corpus(args.corpus)
             result = {
@@ -58,6 +73,38 @@ def main(argv: list[str] | None = None) -> None:
     except (OSError, ValueError) as error:
         parser.exit(1, f"error: {error}\n")
     print(json.dumps(result, ensure_ascii=False, indent=2))
+
+
+def _ask(args: argparse.Namespace) -> dict[str, Any]:
+    index = Bm25Index.from_corpus(args.corpus)
+    hits = index.search(args.question, args.top_k)
+    if not hits:
+        return {"outcome": "limited", "reason": "no matching provisions", "hits": []}
+    request = build_request(
+        request_id=f"cli-{uuid.uuid4()}",
+        release_id=f"dev-{index.corpus_manifest_sha256}",
+        question=args.question,
+        locale=args.locale,
+        domain=args.domain,
+        provisions=read_provisions(args.corpus),
+        hits=hits,
+    )
+    result = generate(request, ChatClient(args.base_url, args.model, args.timeout))
+    verification = result.verification
+    return {
+        "outcome": verification.outcome,
+        "claims": [asdict(claim) for claim in verification.claims],
+        "dropped": dict(sorted(verification.dropped.items())),
+        "risk_flags": list(verification.risk_flags),
+        "follow_up_question": verification.follow_up_question,
+        "abstained": verification.abstained,
+        "invalid": verification.invalid,
+        "passages": [p["locator"] for p in request["passages"]],
+        "model_revision": result.model_revision,
+        "prompt_version": result.prompt_version,
+        "seconds": result.seconds,
+        "corpus_manifest_sha256": index.corpus_manifest_sha256,
+    }
 
 
 if __name__ == "__main__":
