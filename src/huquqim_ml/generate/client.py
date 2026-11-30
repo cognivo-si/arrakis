@@ -28,6 +28,17 @@ class Completer(Protocol):
         ...
 
 
+# Request fields that switch off Qwen3.5's thinking step on each server. With a JSON
+# schema, LM Studio otherwise puts the reply in reasoning_content; vLLM turns
+# thinking off through the chat template.
+SERVER_PRESETS: dict[str, dict[str, Any]] = {
+    "lmstudio": {"reasoning_effort": "none"},
+    "vllm": {"chat_template_kwargs": {"enable_thinking": False}},
+    "generic": {},
+}
+DEFAULT_SERVER = "lmstudio"
+
+
 @dataclass(frozen=True)
 class ChatClient:
     """Streams ``POST {base_url}/chat/completions`` at temperature 0 with a JSON schema.
@@ -40,6 +51,12 @@ class ChatClient:
     model: str
     timeout: float = 60.0
     max_tokens: int = 2048
+    server: str = DEFAULT_SERVER
+
+    def __post_init__(self) -> None:
+        if self.server not in SERVER_PRESETS:
+            choices = ", ".join(SERVER_PRESETS)
+            raise ValueError(f"unknown server preset {self.server!r}; choose one of {choices}")
 
     def complete(self, messages: list[dict[str, str]], schema: dict[str, Any]) -> Completion:
         body = {
@@ -47,8 +64,7 @@ class ChatClient:
             "messages": messages,
             "temperature": 0,
             "max_tokens": self.max_tokens,
-            # Without this, Qwen3.5 in LM Studio puts the reply in reasoning_content.
-            "reasoning_effort": "none",
+            **SERVER_PRESETS[self.server],
             "stream": True,
             "stream_options": {"include_usage": True},
             "response_format": {

@@ -1,6 +1,12 @@
 """Requests to and responses from the Generate step (``contracts/generate.schema.json``)."""
 
-from huquqim_ml.generate.client import ChatClient, Completer, Completion
+from huquqim_ml.generate.client import (
+    DEFAULT_SERVER,
+    SERVER_PRESETS,
+    ChatClient,
+    Completer,
+    Completion,
+)
 from huquqim_ml.generate.prompt import PROMPT_VERSION, build_messages, reply_schema
 from huquqim_ml.generate.request import (
     MAX_PASSAGES,
@@ -14,6 +20,8 @@ from huquqim_ml.generate.service import Generation, generate
 from huquqim_ml.generate.verify import Verification, VerifiedClaim, verify_response
 
 __all__ = [
+    "DEFAULT_SERVER",
+    "SERVER_PRESETS",
     "MAX_PASSAGES",
     "PROMPT_VERSION",
     "ChatClient",

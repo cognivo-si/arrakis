@@ -24,7 +24,9 @@ from huquqim_ml.corpus import (
 )
 from huquqim_ml.evaluation import evaluate, load_cases, source_revision, write_report
 from huquqim_ml.generate import (
+    DEFAULT_SERVER,
     PROMPT_VERSION,
+    SERVER_PRESETS,
     ChatClient,
     build_request,
     generate,
@@ -65,6 +67,7 @@ def main(argv: list[str] | None = None) -> None:
     ask.add_argument("--analyzer", choices=ANALYZERS, default=DEFAULT_ANALYZER)
     ask.add_argument("--base-url", default="http://localhost:1234/v1")
     ask.add_argument("--model", default="qwen/qwen3.5-9b")
+    ask.add_argument("--server", choices=sorted(SERVER_PRESETS), default=DEFAULT_SERVER)
     ask.add_argument("--timeout", type=float, default=60.0)
     ask.add_argument("--domain", default="wages")
     ask.add_argument("--locale", default="uz_latn", choices=["uz_latn", "uz_cyrl", "ru"])
@@ -78,6 +81,7 @@ def main(argv: list[str] | None = None) -> None:
     evaluation.add_argument("--retrieval-only", action="store_true", help="skip the model")
     evaluation.add_argument("--base-url", default="http://localhost:1234/v1")
     evaluation.add_argument("--model", default="qwen/qwen3.5-9b")
+    evaluation.add_argument("--server", choices=sorted(SERVER_PRESETS), default=DEFAULT_SERVER)
     evaluation.add_argument("--timeout", type=float, default=180.0)
 
     args = parser.parse_args(argv)
@@ -119,7 +123,8 @@ def _ask(args: argparse.Namespace) -> dict[str, Any]:
         provisions=read_provisions(args.corpus),
         hits=hits,
     )
-    result = generate(request, ChatClient(args.base_url, args.model, args.timeout))
+    client = ChatClient(args.base_url, args.model, args.timeout, server=args.server)
+    result = generate(request, client)
     verification = result.verification
     return {
         "outcome": verification.outcome,
@@ -139,7 +144,11 @@ def _ask(args: argparse.Namespace) -> dict[str, Any]:
 
 def _evaluate(args: argparse.Namespace) -> dict[str, Any]:
     cases, cases_sha256 = load_cases(args.cases)
-    client = None if args.retrieval_only else ChatClient(args.base_url, args.model, args.timeout)
+    client = (
+        None
+        if args.retrieval_only
+        else ChatClient(args.base_url, args.model, args.timeout, server=args.server)
+    )
     run = evaluate(args.corpus, cases, top_k=args.top_k, analyzer=args.analyzer, completer=client)
     lineage = {
         "source": source_revision(Path(__file__).resolve().parent),
@@ -148,6 +157,7 @@ def _evaluate(args: argparse.Namespace) -> dict[str, Any]:
         "cases_sha256": cases_sha256,
         "retrieval": {"method": "bm25", "analyzer": args.analyzer, "top_k": args.top_k},
         "model": None if client is None else client.model,
+        "server": None if client is None else client.server,
         "prompt_version": None if client is None else PROMPT_VERSION,
     }
     report: dict[str, Any] = write_report(args.output, run, lineage)
