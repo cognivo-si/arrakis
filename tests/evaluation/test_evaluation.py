@@ -57,15 +57,21 @@ class ScriptedModel:
     replies: dict[str, str | None]
     model: str = "scripted-llm"
     calls: int = 0
+    warmups: int = 0
 
     def complete(self, messages: list[dict[str, str]], schema: dict[str, Any]) -> Completion:
         self.calls += 1
         question = messages[-1]["content"].split("\n", 1)[0]
+        if question.startswith("Reply with ok"):
+            self.warmups += 1
+            return Completion('{"ok": true}')
         for keyword, reply in self.replies.items():
             if keyword in question:
                 if reply is None:
                     raise ConnectionRefusedError("model server is down")
-                return Completion(reply)
+                return Completion(
+                    reply, first_token_seconds=0.5, prompt_tokens=100, completion_tokens=20
+                )
         raise AssertionError(f"no scripted reply for {question}")
 
 
@@ -122,15 +128,18 @@ def test_retrieval_only_scores_coverage(corpus: Path) -> None:
         case("none", "soliq", "limited"),
     ]
 
-    results, manifest = evaluate(corpus, cases)  # type: ignore[arg-type]
+    run = evaluate(corpus, cases)  # type: ignore[arg-type]
+    results, manifest = run.results, run.corpus_manifest_sha256
     summary = summarize(results)
 
     assert len(manifest) == 64
     assert [r.covered_at[1] for r in results] == [True, False, False, False]
+    assert [r.covered_at[3] for r in results] == [True, True, False, False]
     assert [r.covered_at[5] for r in results] == [True, True, False, False]
     assert summary["retrieval"]["coverage@1"] == {"value": 0.3333, "n": 3}
     assert summary["retrieval"]["coverage@5"] == {"value": 0.6667, "n": 3}
     assert "generation" not in summary
+    assert run.warmup_seconds is None
 
 
 def test_rejects_labels_for_provisions_outside_the_corpus(corpus: Path) -> None:
@@ -157,8 +166,9 @@ def test_scores_outcomes_and_gates_with_a_model(corpus: Path) -> None:
         case("down", "ish haqi server", "answer", WAGE),
     ]
 
-    results, _ = evaluate(corpus, cases, completer=model)  # type: ignore[arg-type]
-    summary = summarize(results)
+    run = evaluate(corpus, cases, completer=model)  # type: ignore[arg-type]
+    results = run.results
+    summary = summarize(results, run.warmup_seconds)
     generation = summary["generation"]
 
     assert [r.outcome for r in results] == [
@@ -169,7 +179,8 @@ def test_scores_outcomes_and_gates_with_a_model(corpus: Path) -> None:
         "limited",
         None,
     ]
-    assert model.calls == 5  # no call for the question without matching provisions
+    assert model.warmups == 1  # one untimed call before the first case
+    assert model.calls == 6  # warm-up plus five cases; none for the question without matches
     assert generation["errors"] == 1
     assert generation["outcome_accuracy"] == {"value": 0.8, "n": 5}
     assert generation["answered_when_expected"] == {"value": 0.5, "n": 2}
@@ -177,6 +188,9 @@ def test_scores_outcomes_and_gates_with_a_model(corpus: Path) -> None:
     assert generation["correct_abstention"] == {"value": 1.0, "n": 2}
     assert generation["claims_dropped"] == {"quote_not_found": 1}
     assert summary["gates"]["risk_recall"]["passed"] is True
+    assert generation["warmup_seconds"] == run.warmup_seconds is not None
+    assert generation["first_token_seconds"] == {"p50": 0.5, "p95": 0.5, "n": 4}
+    assert (generation["mean_prompt_tokens"], generation["mean_completion_tokens"]) == (100.0, 20.0)
     assert summary["gates"]["unsupported_interpretation"]["passed"] is None
 
 
@@ -191,14 +205,14 @@ def test_nearest_rank_percentile() -> None:
 
 
 def test_report_is_write_once_and_flags_draft_labels(corpus: Path, tmp_path: Path) -> None:
-    results, _ = evaluate(corpus, [case("a", "ish haqi", "answer", WAGE, reviewed_by=None)])  # type: ignore[list-item]
+    run = evaluate(corpus, [case("a", "ish haqi", "answer", WAGE, reviewed_by=None)])  # type: ignore[list-item]
 
-    report = write_report(tmp_path / "report", results, {"note": "test"})
+    report = write_report(tmp_path / "report", run, {"note": "test"})
 
     assert report["warning"].startswith("some labels are unreviewed")
     assert sorted(p.name for p in (tmp_path / "report").iterdir()) == ["cases.jsonl", "report.json"]
     with pytest.raises(FileExistsError):
-        write_report(tmp_path / "report", results, {})
+        write_report(tmp_path / "report", run, {})
 
 
 def test_cli_evaluate_retrieval_only_records_lineage(
