@@ -11,3 +11,15 @@ def load_schema(name: str) -> dict[str, Any]:
         (files(__package__) / f"{name}.schema.json").read_text(encoding="utf-8")
     )
     return schema
+
+
+def definition(name: str, definition_name: str) -> dict[str, Any]:
+    """Return a schema that validates one named definition of ``<name>.schema.json``."""
+    schema = load_schema(name)
+    if definition_name not in schema.get("definitions", {}):
+        raise KeyError(f"{name}.schema.json has no definition {definition_name}")
+    return {
+        "$schema": schema["$schema"],
+        "$ref": f"#/definitions/{definition_name}",
+        "definitions": schema["definitions"],
+    }
