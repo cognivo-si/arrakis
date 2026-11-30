@@ -66,10 +66,20 @@ Questions use the same normalization as `search.jsonl`, so apostrophe variants (
 
 ### Generate contract
 
-`src/huquqim_ml/contracts/generate.schema.json` holds `GenerateRequest`, `GenerateResponse` and the types they use, copied unchanged from the shared v2 wire definitions. `huquqim_ml.contracts.definition("generate", "GenerateRequest")` returns a schema for one definition. `huquqim_ml.generate.build_request` turns BM25 hits into a request whose passages carry the exact `source_text`, in rank order, at most eight. The cross-team fixture in `tests/fixtures/generate_example.json` is synthetic. The model call comes in a later change.
-
+`src/huquqim_ml/contracts/generate.schema.json` holds `GenerateRequest`, `GenerateResponse` and the types they use, copied unchanged from the shared v2 wire definitions. `huquqim_ml.contracts.definition("generate", "GenerateRequest")` returns a schema for one definition. `huquqim_ml.generate.build_request` turns BM25 hits into a request whose passages carry the exact `source_text`, in rank order, at most eight. The cross-team fixture in `tests/fixtures/generate_example.json` is synthetic. 
 ### Citation check
 
 `huquqim_ml.generate.verify_response(request, reply)` applies the same rules as the full-stack verifier to a model reply. Each citation must name a passage from the request and quote at least 10 characters of its text exactly, where only whitespace may differ. A claim with any failing citation is dropped. Any risk flag gives `professional_help`, while an abstention or no surviving claim gives `limited`. Text that is not JSON, breaks the `GenerateResponse` schema, or carries another `request_id` counts as an abstention. The result counts dropped claims by reason for offline evaluation.
 
 Apostrophes are not unified. The official text writes oʻ and gʻ with U+02BB, so a quote typed with `'` is dropped even when it is otherwise correct. Such drops are counted as `apostrophe_mismatch`, separately from `quote_not_found`, so evaluation can measure them before anyone decides to change the shared contract on both sides.
+
+### Ask a local model
+
+`ask` runs the whole chain: BM25 picks up to eight provisions, `build_request` turns them into a `GenerateRequest`, the model replies under a JSON schema at temperature 0, and `verify_response` checks every quote. With no matching provisions it returns `limited` without calling the model.
+
+```bash
+# LM Studio serving Qwen3.5 9B on its default port
+uv run python -m huquqim_ml.cli ask "$CORPUS" "Ish haqi qancha muddatda to'lanadi?"
+```
+
+Any OpenAI-compatible server works (`--base-url`, `--model`). The model cites passages by number, and the service maps the numbers to `provision_version_id` values. The service also sets `request_id` and `model_revision`, so the model never writes them. The prompt is versioned (`PROMPT_VERSION`, currently `generate-v2`). Qwen3.5 in LM Studio needs `reasoning_effort: "none"`, or the reply lands in `reasoning_content` and counts as invalid. This costs no reasoning, because with a JSON schema LM Studio constrains the thinking stream too: at `low` and `medium` the thinking held only the same JSON reply. Real thinking would mean dropping the enforced schema and checking the reply afterwards, which is an experiment for the evaluation run. LM Studio rejects `uniqueItems`, so the model schema leaves it out and the service removes repeated risk flags.
