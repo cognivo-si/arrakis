@@ -229,6 +229,7 @@ def test_cli_evaluate_retrieval_only_records_lineage(
     assert lineage["cases_file"] == "cases.jsonl"
     assert len(lineage["cases_sha256"]) == 64
     assert lineage["model"] is None and lineage["prompt_version"] is None
+    assert lineage["server"] is None
     assert lineage["retrieval"] == {"method": "bm25", "analyzer": "exact", "top_k": 8}
     assert set(lineage["source"]) == {"commit", "dirty"}
     assert report["summary"]["retrieval"]["coverage@1"] == {"value": 1.0, "n": 1}

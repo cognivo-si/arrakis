@@ -196,3 +196,33 @@ def test_chat_client_streams_and_reports_tokens_and_first_token_time(
     assert (result.prompt_tokens, result.completion_tokens) == (321, 45)
     assert result.first_token_seconds is not None
     assert 0 <= result.first_token_seconds <= result.seconds
+
+
+@pytest.mark.parametrize(
+    ("server", "present", "absent"),
+    [
+        ("lmstudio", {"reasoning_effort": "none"}, "chat_template_kwargs"),
+        ("vllm", {"chat_template_kwargs": {"enable_thinking": False}}, "reasoning_effort"),
+        ("generic", {}, "reasoning_effort"),
+    ],
+)
+def test_server_preset_sets_how_thinking_is_turned_off(
+    chat_server: tuple[str, list[dict[str, Any]]],
+    server: str,
+    present: dict[str, Any],
+    absent: str,
+) -> None:
+    base_url, received = chat_server
+
+    result = generate(REQUEST, ChatClient(base_url, "qwen", timeout=5, server=server))
+
+    body = received[0]["body"]
+    assert result.verification.outcome == "answer"
+    assert {key: body[key] for key in present} == present
+    assert absent not in body
+    assert body["temperature"] == 0 and body["response_format"]["type"] == "json_schema"
+
+
+def test_unknown_server_preset_is_rejected() -> None:
+    with pytest.raises(ValueError, match="unknown server preset 'ollama'"):
+        ChatClient("http://127.0.0.1:9/v1", "qwen", server="ollama")
