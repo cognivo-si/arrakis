@@ -84,6 +84,17 @@ Questions use the same normalization as `search.jsonl`, so apostrophe variants (
 
 On 11 unreviewed draft questions, both stemmers raised coverage@1 from 5/7 to 6/7. They also gave an off-topic car-warranty question 8 hits where `exact` found none: *muddati* (period) now matches wage articles, so the question reaches the model instead of stopping at retrieval. The default stays `exact` until labeled cases can weigh both effects.
 
+The same 11 draft questions on the 2,183-article `core` corpus, with retrieval only:
+
+| Corpus | Analyzer | coverage@1 | coverage@3 | coverage@8 | no hits when unanswerable |
+| --- | --- | --- | --- | --- | --- |
+| `wages` | `exact` | 0.71 | 1.00 | 1.00 | 0.25 |
+| `core` | `exact` | 0.29 | 0.71 | 0.86 | 0.00 |
+| `core` | `prefix5` | 0.43 | 0.71 | 1.00 | 0.00 |
+| `core` | `suffix` | 0.29 | 0.86 | 0.86 | 0.00 |
+
+Most competing hits come from other chapters of the Labor Code. Off-topic questions now match the related acts, such as the car question matching consumer-rights law and the custody question matching the Family Code. Results on the 29-article corpus therefore overstate retrieval quality.
+
 ### Generate contract
 
 `src/huquqim_ml/contracts/generate.schema.json` holds `GenerateRequest`, `GenerateResponse` and the types they use, copied unchanged from the shared v2 wire definitions. `huquqim_ml.contracts.definition("generate", "GenerateRequest")` returns a schema for one definition. `huquqim_ml.generate.build_request` turns BM25 hits into a request whose passages carry the exact `source_text`, in rank order, at most eight. The cross-team fixture in `tests/fixtures/generate_example.json` is synthetic. 
