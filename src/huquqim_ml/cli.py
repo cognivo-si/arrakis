@@ -1,10 +1,11 @@
-"""Command line: capture, rebuild, verify, search and ask prepared corpora.
+"""Command line: capture, rebuild, verify, search, ask and evaluate prepared corpora.
 
 python -m huquqim_ml.cli prepare --source PARQUET_ROOT --raw-html PAGE OUTPUT
 python -m huquqim_ml.cli rebuild CORPUS OUTPUT
 python -m huquqim_ml.cli verify CORPUS
 python -m huquqim_ml.cli search CORPUS QUESTION [--top-k N]
 python -m huquqim_ml.cli ask CORPUS QUESTION [--base-url URL] [--model NAME]
+python -m huquqim_ml.cli evaluate CORPUS CASES OUTPUT [--retrieval-only]
 """
 
 import argparse
@@ -15,7 +16,14 @@ from pathlib import Path
 from typing import Any
 
 from huquqim_ml.corpus import capture_snapshot, prepare_corpus, read_snapshot, verify_corpus
-from huquqim_ml.generate import ChatClient, build_request, generate, read_provisions
+from huquqim_ml.evaluation import evaluate, load_cases, source_revision, write_report
+from huquqim_ml.generate import (
+    PROMPT_VERSION,
+    ChatClient,
+    build_request,
+    generate,
+    read_provisions,
+)
 from huquqim_ml.retrieval import DEFAULT_TOP_K, Bm25Index
 
 
@@ -52,6 +60,16 @@ def main(argv: list[str] | None = None) -> None:
     ask.add_argument("--domain", default="wages")
     ask.add_argument("--locale", default="uz_latn", choices=["uz_latn", "uz_cyrl", "ru"])
 
+    evaluation = commands.add_parser("evaluate", help="score labeled cases; write a report")
+    evaluation.add_argument("corpus", type=Path)
+    evaluation.add_argument("cases", type=Path, help="JSON Lines of labeled cases")
+    evaluation.add_argument("output", type=Path, help="new report directory")
+    evaluation.add_argument("--top-k", type=int, default=DEFAULT_TOP_K)
+    evaluation.add_argument("--retrieval-only", action="store_true", help="skip the model")
+    evaluation.add_argument("--base-url", default="http://localhost:1234/v1")
+    evaluation.add_argument("--model", default="qwen/qwen3.5-9b")
+    evaluation.add_argument("--timeout", type=float, default=180.0)
+
     args = parser.parse_args(argv)
     result: Any
     try:
@@ -64,6 +82,8 @@ def main(argv: list[str] | None = None) -> None:
             result = verify_corpus(args.corpus)
         elif args.command == "ask":
             result = _ask(args)
+        elif args.command == "evaluate":
+            result = _evaluate(args)
         else:
             index = Bm25Index.from_corpus(args.corpus)
             result = {
@@ -105,6 +125,23 @@ def _ask(args: argparse.Namespace) -> dict[str, Any]:
         "seconds": result.seconds,
         "corpus_manifest_sha256": index.corpus_manifest_sha256,
     }
+
+
+def _evaluate(args: argparse.Namespace) -> dict[str, Any]:
+    cases, cases_sha256 = load_cases(args.cases)
+    client = None if args.retrieval_only else ChatClient(args.base_url, args.model, args.timeout)
+    results, manifest = evaluate(args.corpus, cases, top_k=args.top_k, completer=client)
+    lineage = {
+        "source": source_revision(Path(__file__).resolve().parent),
+        "corpus_manifest_sha256": manifest,
+        "cases_file": args.cases.name,
+        "cases_sha256": cases_sha256,
+        "retrieval": {"method": "bm25", "top_k": args.top_k},
+        "model": None if client is None else client.model,
+        "prompt_version": None if client is None else PROMPT_VERSION,
+    }
+    report: dict[str, Any] = write_report(args.output, results, lineage)
+    return report
 
 
 if __name__ == "__main__":

@@ -18,6 +18,7 @@ make check     # lint, format check, type check, tests
 | `src/huquqim_ml/corpus/` | Capture a lex.uz slice, build a corpus from it, verify it |
 | `src/huquqim_ml/retrieval/` | BM25 ranking over a corpus's `search.jsonl` |
 | `src/huquqim_ml/generate/` | Build `GenerateRequest` payloads from a corpus and BM25 hits |
+| `src/huquqim_ml/evaluation/` | Score labeled cases: retrieval coverage, outcomes, gates, report |
 | `src/huquqim_ml/contracts/` | JSON Schemas shared with the full-stack project |
 | `src/huquqim_ml/common/` | Deterministic file writing, hashing, search-text normalization |
 | `src/huquqim_ml/cli.py` | Command line entry point |
@@ -83,3 +84,22 @@ uv run python -m huquqim_ml.cli ask "$CORPUS" "Ish haqi qancha muddatda to'lanad
 ```
 
 Any OpenAI-compatible server works (`--base-url`, `--model`). The model cites passages by number, and the service maps the numbers to `provision_version_id` values. The service also sets `request_id` and `model_revision`, so the model never writes them. The prompt is versioned (`PROMPT_VERSION`, currently `generate-v2`). Qwen3.5 in LM Studio needs `reasoning_effort: "none"`, or the reply lands in `reasoning_content` and counts as invalid. This costs no reasoning, because with a JSON schema LM Studio constrains the thinking stream too: at `low` and `medium` the thinking held only the same JSON reply. Real thinking would mean dropping the enforced schema and checking the reply afterwards, which is an experiment for the evaluation run. LM Studio rejects `uniqueItems`, so the model schema leaves it out and the service removes repeated risk flags.
+
+### Evaluation
+
+Labeled cases are JSON Lines, one per line, valid against `src/huquqim_ml/contracts/eval_case.schema.json`. Each case gives the question, the provisions a complete answer must rest on (`required_provisions`), the right outcome (`answer`, `limited` or `professional_help`) and who reviewed the label (`reviewed_by`, null for a draft).
+
+```bash
+uv run python -m huquqim_ml.cli evaluate "$CORPUS" cases.jsonl "$OUT/eval" --retrieval-only  # BM25 only
+uv run python -m huquqim_ml.cli evaluate "$CORPUS" cases.jsonl "$OUT/eval-qwen"             # with the model
+```
+
+The report directory is write-once. It holds `report.json` (summary, gates and lineage) and `cases.jsonl` (one result per case).
+
+- **Retrieval:** `coverage@k` is the share of answerable cases whose required provisions all appear in the top k.
+- **Generation:** outcome accuracy, answered when expected, false referral, risk recall, correct abstention, claims kept, drops by reason, invalid replies and latency percentiles.
+- **Gates:** risk recall ≥ 0.98, correct abstention ≥ 0.90 and p95 latency ≤ 10 s. The unsupported-interpretation gate stays open until a lawyer audits the answers.
+- **Lineage:** the Git commit and dirty state, corpus manifest hash, case file hash, top k, model and prompt version.
+- **Draft labels:** a report with any unreviewed label carries a warning not to use it for promotion.
+
+No reviewed cases exist yet.

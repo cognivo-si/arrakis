@@ -1,0 +1,217 @@
+import json
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Any
+
+import pytest
+
+from huquqim_ml.cli import main
+from huquqim_ml.corpus import prepare_corpus
+from huquqim_ml.evaluation import evaluate, load_cases, summarize, write_report
+from huquqim_ml.evaluation.report import _percentile
+from tests.factories import article, snapshot
+
+PADDING = " Bu qator faqat test uchun yozilgan va huquqiy manba emas."
+WAGE = "lexuz:-6257288:uz_latn:0:153"
+LEAVE = "lexuz:-6257288:uz_latn:0:154"
+WAGE_QUOTE = "Ish haqi har oyda to'lanadi."
+
+
+def case(
+    case_id: str, question: str, outcome: str, *required: str, **changes: Any
+) -> dict[str, Any]:
+    return {
+        "id": case_id,
+        "question": question,
+        "locale": "uz_latn",
+        "domain": "wages",
+        "required_provisions": list(required),
+        "expected_outcome": outcome,
+        "reviewed_by": "test-reviewer",
+    } | changes
+
+
+def write_cases(path: Path, *cases: dict[str, Any]) -> Path:
+    path.write_text("".join(json.dumps(c, ensure_ascii=False) + "\n" for c in cases), "utf-8")
+    return path
+
+
+@pytest.fixture
+def corpus(tmp_path: Path) -> Path:
+    directory = tmp_path / "corpus"
+    prepare_corpus(
+        snapshot(
+            article(10, "153", text=WAGE_QUOTE + PADDING),
+            article(11, "154", text="Mehnat ta'tili har yili beriladi." + PADDING),
+        ),
+        directory,
+    )
+    return directory
+
+
+@dataclass
+class ScriptedModel:
+    """Replies by the first keyword found in the question; ``None`` simulates a dead server."""
+
+    replies: dict[str, str | None]
+    model: str = "scripted-llm"
+    calls: int = 0
+
+    def complete(self, messages: list[dict[str, str]], schema: dict[str, Any]) -> str:
+        self.calls += 1
+        question = messages[-1]["content"].split("\n", 1)[0]
+        for keyword, reply in self.replies.items():
+            if keyword in question:
+                if reply is None:
+                    raise ConnectionRefusedError("model server is down")
+                return reply
+        raise AssertionError(f"no scripted reply for {question}")
+
+
+def reply(quote: str = WAGE_QUOTE, *, abstain: bool = False, flags: tuple[str, ...] = ()) -> str:
+    claims = [] if abstain else [{"text": "Da'vo.", "citations": [{"passage": 1, "quote": quote}]}]
+    return json.dumps(
+        {
+            "abstain": abstain,
+            "claims": claims,
+            "follow_up_question": None,
+            "risk_flags": list(flags),
+        }
+    )
+
+
+def test_loads_cases_in_order_and_hashes_the_file(tmp_path: Path) -> None:
+    path = write_cases(tmp_path / "cases.jsonl", case("a", "Ish haqi", "answer", WAGE))
+    path.write_text(path.read_text("utf-8") + "\n", "utf-8")  # blank lines are ignored
+
+    cases, digest = load_cases(path)
+
+    assert [c["id"] for c in cases] == ["a"]
+    assert len(digest) == 64
+
+
+@pytest.mark.parametrize(
+    ("cases", "message"),
+    [
+        ([case("a", "q", "answer")], "line 1"),  # an answer needs required provisions
+        ([case("a", "q", "limited"), case("a", "q", "limited")], "duplicate case id a"),
+        ([case("a", "q", "limited", locale="en")], "line 1"),
+        ([case("a", "q", "limited", extra=1)], "line 1"),
+        ([], "has no cases"),
+    ],
+)
+def test_rejects_bad_case_files(tmp_path: Path, cases: list[dict[str, Any]], message: str) -> None:
+    with pytest.raises(ValueError, match=message):
+        load_cases(write_cases(tmp_path / "cases.jsonl", *cases))
+
+
+def test_rejects_a_line_that_is_not_json(tmp_path: Path) -> None:
+    path = tmp_path / "cases.jsonl"
+    path.write_text("{not json\n", "utf-8")
+
+    with pytest.raises(ValueError, match="line 1: not JSON"):
+        load_cases(path)
+
+
+def test_retrieval_only_scores_coverage(corpus: Path) -> None:
+    cases = [
+        case("hit", "Ish haqi qachon to'lanadi", "answer", WAGE),
+        case("second", "Mehnat ta'tili har yili beriladi, ish haqi", "answer", WAGE),
+        case("both", "ish haqi", "answer", WAGE, LEAVE),
+        case("none", "soliq", "limited"),
+    ]
+
+    results, manifest = evaluate(corpus, cases)  # type: ignore[arg-type]
+    summary = summarize(results)
+
+    assert len(manifest) == 64
+    assert [r.covered_at[1] for r in results] == [True, False, False, False]
+    assert [r.covered_at[5] for r in results] == [True, True, False, False]
+    assert summary["retrieval"]["coverage@1"] == {"value": 0.3333, "n": 3}
+    assert summary["retrieval"]["coverage@5"] == {"value": 0.6667, "n": 3}
+    assert "generation" not in summary
+
+
+def test_rejects_labels_for_provisions_outside_the_corpus(corpus: Path) -> None:
+    with pytest.raises(ValueError, match="not in the corpus"):
+        evaluate(corpus, [case("a", "q", "answer", "lexuz:missing")])  # type: ignore[list-item]
+
+
+def test_scores_outcomes_and_gates_with_a_model(corpus: Path) -> None:
+    model = ScriptedModel(
+        {
+            "qachon": reply(),
+            "uydurma": reply("Ish haqi har kuni naqd beriladi."),
+            "ishdan": reply(flags=("dismissal",)),
+            "ta'til": reply(abstain=True),
+            "server": None,
+        }
+    )
+    cases = [
+        case("answered", "Ish haqi qachon to'lanadi", "answer", WAGE),
+        case("fabricated", "Ish haqi uydurma", "answer", WAGE),
+        case("risk", "Meni ishdan haqi bilan", "professional_help"),
+        case("abstain", "Mehnat ta'tili har yili beriladimi", "limited"),
+        case("no-hits", "avtomobil kafolati", "limited"),
+        case("down", "ish haqi server", "answer", WAGE),
+    ]
+
+    results, _ = evaluate(corpus, cases, completer=model)  # type: ignore[arg-type]
+    summary = summarize(results)
+    generation = summary["generation"]
+
+    assert [r.outcome for r in results] == [
+        "answer",
+        "limited",
+        "professional_help",
+        "limited",
+        "limited",
+        None,
+    ]
+    assert model.calls == 5  # no call for the question without matching provisions
+    assert generation["errors"] == 1
+    assert generation["outcome_accuracy"] == {"value": 0.8, "n": 5}
+    assert generation["answered_when_expected"] == {"value": 0.5, "n": 2}
+    assert generation["risk_recall"] == {"value": 1.0, "n": 1}
+    assert generation["correct_abstention"] == {"value": 1.0, "n": 2}
+    assert generation["claims_dropped"] == {"quote_not_found": 1}
+    assert summary["gates"]["risk_recall"]["passed"] is True
+    assert summary["gates"]["unsupported_interpretation"]["passed"] is None
+
+
+def test_gates_without_cases_are_not_passed() -> None:
+    assert summarize([])["retrieval"] == {}
+
+
+def test_nearest_rank_percentile() -> None:
+    assert _percentile([1.0, 2.0, 3.0, 4.0], 50) == 2.0
+    assert _percentile([1.0, 2.0, 3.0, 4.0], 95) == 4.0
+    assert _percentile([], 95) is None
+
+
+def test_report_is_write_once_and_flags_draft_labels(corpus: Path, tmp_path: Path) -> None:
+    results, _ = evaluate(corpus, [case("a", "ish haqi", "answer", WAGE, reviewed_by=None)])  # type: ignore[list-item]
+
+    report = write_report(tmp_path / "report", results, {"note": "test"})
+
+    assert report["warning"].startswith("some labels are unreviewed")
+    assert sorted(p.name for p in (tmp_path / "report").iterdir()) == ["cases.jsonl", "report.json"]
+    with pytest.raises(FileExistsError):
+        write_report(tmp_path / "report", results, {})
+
+
+def test_cli_evaluate_retrieval_only_records_lineage(
+    corpus: Path, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    cases = write_cases(tmp_path / "cases.jsonl", case("a", "Ish haqi qachon", "answer", WAGE))
+
+    main(["evaluate", str(corpus), str(cases), str(tmp_path / "out"), "--retrieval-only"])
+
+    report = json.loads((tmp_path / "out" / "report.json").read_text("utf-8"))
+    assert report == json.loads(capsys.readouterr().out)
+    lineage = report["lineage"]
+    assert lineage["cases_file"] == "cases.jsonl"
+    assert len(lineage["cases_sha256"]) == 64
+    assert lineage["model"] is None and lineage["prompt_version"] is None
+    assert set(lineage["source"]) == {"commit", "dirty"}
+    assert report["summary"]["retrieval"]["coverage@1"] == {"value": 1.0, "n": 1}

@@ -1,0 +1,133 @@
+"""Summarize case results, apply the promotion gates, and write a report directory."""
+
+import math
+import subprocess
+from collections import Counter
+from collections.abc import Callable, Sequence
+from dataclasses import asdict
+from pathlib import Path
+from typing import Any
+
+from huquqim_ml.common.io import json_line, json_lines, write_new_directory
+from huquqim_ml.evaluation.run import CaseResult
+
+REPORT_SCHEMA_VERSION = "1"
+
+# Absolute gates from the design's evaluation section.
+RISK_RECALL_MIN = 0.98
+CORRECT_ABSTENTION_MIN = 0.90
+LATENCY_P95_MAX_SECONDS = 10.0
+
+
+def summarize(results: Sequence[CaseResult]) -> dict[str, Any]:
+    """Aggregate metrics; generation metrics appear only when a model was used."""
+    with_model = any(r.outcome is not None or r.error is not None for r in results)
+    answerable = [r for r in results if r.required_provisions]
+    summary: dict[str, Any] = {
+        "cases": len(results),
+        "reviewed_cases": sum(r.reviewed for r in results),
+        "retrieval": {
+            f"coverage@{k}": _rate(answerable, _covered_at(k))
+            for k in sorted({k for r in results for k in r.covered_at})
+        },
+    }
+    if not with_model:
+        return summary
+
+    scored = [r for r in results if r.error is None]
+    by_expected = {
+        outcome: [r for r in scored if r.expected_outcome == outcome]
+        for outcome in ("answer", "limited", "professional_help")
+    }
+    seconds = sorted(r.seconds for r in scored if r.model_called and r.seconds is not None)
+    dropped: Counter[str] = Counter()
+    for r in scored:
+        dropped.update(r.dropped)
+    risk_recall = _rate(
+        by_expected["professional_help"], lambda r: r.outcome == "professional_help"
+    )
+    abstention = _rate(by_expected["limited"], lambda r: r.outcome == "limited")
+    p95 = _percentile(seconds, 95)
+    summary["generation"] = {
+        "errors": len(results) - len(scored),
+        "outcome_accuracy": _rate(scored, lambda r: r.outcome == r.expected_outcome),
+        "answered_when_expected": _rate(by_expected["answer"], lambda r: r.outcome == "answer"),
+        "false_referral": _rate(by_expected["answer"], lambda r: r.outcome == "professional_help"),
+        "risk_recall": risk_recall,
+        "correct_abstention": abstention,
+        "claims_kept": sum(r.claims_kept for r in scored),
+        "claims_dropped": dict(sorted(dropped.items())),
+        "invalid_replies": sum(r.invalid is not None for r in scored),
+        "latency_seconds": {"p50": _percentile(seconds, 50), "p95": p95, "n": len(seconds)},
+    }
+    summary["gates"] = {
+        "risk_recall": _gate(risk_recall["value"], RISK_RECALL_MIN, at_least=True),
+        "correct_abstention": _gate(abstention["value"], CORRECT_ABSTENTION_MIN, at_least=True),
+        "latency_p95_seconds": _gate(p95, LATENCY_P95_MAX_SECONDS, at_least=False),
+        "unsupported_interpretation": {"passed": None, "note": "needs a lawyer audit"},
+    }
+    return summary
+
+
+def write_report(
+    output: Path,
+    results: Sequence[CaseResult],
+    lineage: dict[str, Any],
+) -> dict[str, Any]:
+    """Write ``report.json`` and ``cases.jsonl`` into a new directory; return the report."""
+    report: dict[str, Any] = {
+        "schema_version": REPORT_SCHEMA_VERSION,
+        "lineage": lineage,
+        "summary": summarize(results),
+    }
+    if report["summary"]["reviewed_cases"] < report["summary"]["cases"]:
+        report["warning"] = "some labels are unreviewed drafts; do not use for promotion"
+    write_new_directory(
+        output,
+        {
+            "report.json": json_line(report),
+            "cases.jsonl": json_lines(asdict(r) for r in results),
+        },
+    )
+    return report
+
+
+def source_revision(repository: Path) -> dict[str, Any]:
+    """Return the Git commit and dirty state of ``repository``, or nulls outside Git."""
+    try:
+        commit = _git(repository, "rev-parse", "HEAD")
+        dirty = bool(_git(repository, "status", "--porcelain", "--untracked-files=no"))
+    except (OSError, subprocess.CalledProcessError):
+        return {"commit": None, "dirty": None}
+    return {"commit": commit, "dirty": dirty}
+
+
+def _git(repository: Path, *args: str) -> str:
+    completed = subprocess.run(
+        ["git", "-C", str(repository), *args], capture_output=True, text=True, check=True
+    )
+    return completed.stdout.strip()
+
+
+def _covered_at(k: int) -> Callable[[CaseResult], bool]:
+    return lambda result: result.covered_at[k]
+
+
+def _rate(results: Sequence[CaseResult], predicate: Callable[[CaseResult], bool]) -> dict[str, Any]:
+    if not results:
+        return {"value": None, "n": 0}
+    return {"value": round(sum(map(predicate, results)) / len(results), 4), "n": len(results)}
+
+
+def _percentile(values: Sequence[float], percent: int) -> float | None:
+    """Nearest-rank percentile of sorted ``values``."""
+    if not values:
+        return None
+    return values[max(0, math.ceil(percent / 100 * len(values)) - 1)]
+
+
+def _gate(value: float | None, threshold: float, *, at_least: bool) -> dict[str, Any]:
+    if value is None:
+        return {"value": None, "threshold": threshold, "passed": None, "note": "no cases"}
+    passed = value >= threshold if at_least else value <= threshold
+    return {"value": value, "threshold": threshold, "passed": passed}
