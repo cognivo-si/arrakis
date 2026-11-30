@@ -1,0 +1,57 @@
+{
+  "ml_example": {
+    "request": {
+      "request_id": "fixture-request",
+      "release_id": "fixture-2026-01",
+      "question": "Telefon ishlamayapti. Sotuvchiga yozsam bo‘ladimi?",
+      "locale": "uz_latn",
+      "facts": [
+        {
+          "field": "seller_type",
+          "value": "business"
+        },
+        {
+          "field": "purchase_date",
+          "value": "2026-07-10"
+        }
+      ],
+      "top_k": 10
+    },
+    "response": {
+      "request_id": "fixture-request",
+      "release_id": "fixture-2026-01",
+      "retrieval_revision": "lexical-fixture-1",
+      "journey": "purchase",
+      "mentions": [],
+      "candidates": [
+        {
+          "provision_version_id": "fixture-P1-v1",
+          "score": 1
+        }
+      ],
+      "domain": "purchase"
+    }
+  },
+  "ml_example_empty": {
+    "note": "Same request as P-GUIDE. Retrieval found nothing, yet Go still returns P-GUIDE: rules are selected from journey and confirmed facts, not from candidates.",
+    "response": {
+      "request_id": "fixture-request",
+      "release_id": "fixture-2026-01",
+      "retrieval_revision": "lexical-fixture-1",
+      "journey": "purchase",
+      "mentions": [],
+      "candidates": [],
+      "domain": "purchase"
+    }
+  },
+  "mention_example": {
+    "question": "🙂 qisman to‘landi",
+    "mention": {
+      "field": "payment_status",
+      "value": "partial",
+      "start": 2,
+      "end": 8
+    },
+    "expected_substring": "qisman"
+  }
+}
