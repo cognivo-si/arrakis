@@ -133,19 +133,17 @@ def _ask(args: argparse.Namespace) -> dict[str, Any]:
 def _evaluate(args: argparse.Namespace) -> dict[str, Any]:
     cases, cases_sha256 = load_cases(args.cases)
     client = None if args.retrieval_only else ChatClient(args.base_url, args.model, args.timeout)
-    results, manifest = evaluate(
-        args.corpus, cases, top_k=args.top_k, analyzer=args.analyzer, completer=client
-    )
+    run = evaluate(args.corpus, cases, top_k=args.top_k, analyzer=args.analyzer, completer=client)
     lineage = {
         "source": source_revision(Path(__file__).resolve().parent),
-        "corpus_manifest_sha256": manifest,
+        "corpus_manifest_sha256": run.corpus_manifest_sha256,
         "cases_file": args.cases.name,
         "cases_sha256": cases_sha256,
         "retrieval": {"method": "bm25", "analyzer": args.analyzer, "top_k": args.top_k},
         "model": None if client is None else client.model,
         "prompt_version": None if client is None else PROMPT_VERSION,
     }
-    report: dict[str, Any] = write_report(args.output, results, lineage)
+    report: dict[str, Any] = write_report(args.output, run, lineage)
     return report
 
 

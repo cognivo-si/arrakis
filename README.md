@@ -106,10 +106,25 @@ uv run python -m huquqim_ml.cli evaluate "$CORPUS" cases.jsonl "$OUT/eval-qwen" 
 
 The report directory is write-once. It holds `report.json` (summary, gates and lineage) and `cases.jsonl` (one result per case).
 
-- **Retrieval:** `coverage@k` is the share of answerable cases whose required provisions all appear in the top k. `no_hits_when_unanswerable` is the share of cases that should be refused where BM25 finds nothing, so the question stops before the model. Compare both when choosing an analyzer.
+- **Retrieval:** `coverage@k` (k = 1, 3, 5, 8) is the share of answerable cases whose required provisions all appear in the top k. `no_hits_when_unanswerable` is the share of cases that should be refused where BM25 finds nothing, so the question stops before the model. Compare both when choosing an analyzer.
 - **Generation:** outcome accuracy, answered when expected, false referral, risk recall, correct abstention, claims kept, drops by reason, invalid replies and latency percentiles.
+- **Latency:** before the first case the run makes one untimed warm-up call and reports it as `warmup_seconds`. The client streams, so each case also records time to first token and prompt and reply token counts. Time to first token is mostly prompt reading, and the rest is reply writing.
 - **Gates:** risk recall ≥ 0.98, correct abstention ≥ 0.90 and p95 latency ≤ 10 s. The unsupported-interpretation gate stays open until a lawyer audits the answers.
 - **Lineage:** the Git commit and dirty state, corpus manifest hash, case file hash, top k, model and prompt version.
 - **Draft labels:** a report with any unreviewed label carries a warning not to use it for promotion.
 
 No reviewed cases exist yet.
+
+#### Latency on the development Mac
+
+Measured on 30 November 2026 with Qwen3.5 9B in LM Studio. The ten draft cases ran first with prompt v2 and with a trial prompt v3 interleaved, then once each at top-k 5 and 3. A random tag at the start of each question stopped LM Studio from reusing cached passages:
+
+| top-k | time to first token p50 | total p50 | total p95 |
+| --- | --- | --- | --- |
+| 8 | 12.5 s | 18.9 s | 40.9 s |
+| 5 | 9.3 s | 16.0 s | 25.6 s |
+| 3 | 6.5 s | 13.2 s | 23.3 s |
+
+The Mac reads about 440 prompt tokens per second and writes about 46. A passage costs about 690 tokens, so reading the prompt dominates. No top-k meets the 10-second gate on this machine, which makes that gate a question for the serving hardware. The trial prompt v3 capped claims and quote length; it did not shorten replies and was dropped.
+
+LM Studio caches prompts it has already read. Rerunning the same cases therefore shows a very short time to first token, such as 0.7 s for 5,500 prompt tokens. Comparisons should use runs where the passages are not already cached.
