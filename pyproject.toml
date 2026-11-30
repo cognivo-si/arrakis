@@ -4,13 +4,13 @@ version = "0.1.0"
 description = "Retrieval and grounded generation over Uzbek legislation for Huquqim AI"
 readme = "README.md"
 requires-python = ">=3.12"
-dependencies = []
+dependencies = ["jsonschema>=4.23"]
 
 [project.optional-dependencies]
 parquet = ["pyarrow>=26.0.1"]
 
 [dependency-groups]
-dev = ["jsonschema>=4.23", "mypy>=1.15", "pytest>=8.3", "ruff>=0.11"]
+dev = ["mypy>=1.15", "pytest>=8.3", "ruff>=0.11"]
 
 [build-system]
 requires = ["hatchling>=1.27"]

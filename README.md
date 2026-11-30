@@ -66,4 +66,10 @@ Questions use the same normalization as `search.jsonl`, so apostrophe variants (
 
 ### Generate contract
 
-`src/huquqim_ml/contracts/generate.schema.json` holds `GenerateRequest`, `GenerateResponse` and the types they use, copied unchanged from the shared v2 wire definitions. `huquqim_ml.contracts.definition("generate", "GenerateRequest")` returns a schema for one definition. `huquqim_ml.generate.build_request` turns BM25 hits into a request whose passages carry the exact `source_text`, in rank order, at most eight. The cross-team fixture in `tests/fixtures/generate_example.json` is synthetic. The model call and the citation check come in later changes.
+`src/huquqim_ml/contracts/generate.schema.json` holds `GenerateRequest`, `GenerateResponse` and the types they use, copied unchanged from the shared v2 wire definitions. `huquqim_ml.contracts.definition("generate", "GenerateRequest")` returns a schema for one definition. `huquqim_ml.generate.build_request` turns BM25 hits into a request whose passages carry the exact `source_text`, in rank order, at most eight. The cross-team fixture in `tests/fixtures/generate_example.json` is synthetic. The model call comes in a later change.
+
+### Citation check
+
+`huquqim_ml.generate.verify_response(request, reply)` applies the same rules as the full-stack verifier to a model reply. Each citation must name a passage from the request and quote at least 10 characters of its text exactly, where only whitespace may differ. A claim with any failing citation is dropped. Any risk flag gives `professional_help`, while an abstention or no surviving claim gives `limited`. Text that is not JSON, breaks the `GenerateResponse` schema, or carries another `request_id` counts as an abstention. The result counts dropped claims by reason for offline evaluation.
+
+Apostrophes are not unified. The official text writes oʻ and gʻ with U+02BB, so a quote typed with `'` is dropped even when it is otherwise correct. Such drops are counted as `apostrophe_mismatch`, separately from `quote_not_found`, so evaluation can measure them before anyone decides to change the shared contract on both sides.
