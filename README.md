@@ -148,3 +148,44 @@ Measured on 30 November 2026 with Qwen3.5 9B in LM Studio. The ten draft cases r
 The Mac reads about 440 prompt tokens per second and writes about 46. A passage costs about 690 tokens, so reading the prompt dominates. No top-k meets the 10-second gate on this machine, which makes that gate a question for the serving hardware. The trial prompt v3 capped claims and quote length; it did not shorten replies and was dropped.
 
 LM Studio caches prompts it has already read. Rerunning the same cases therefore shows a very short time to first token, such as 0.7 s for 5,500 prompt tokens. Comparisons should use runs where the passages are not already cached.
+
+### Running on a GPU server
+
+The development Mac cannot meet the 10-second latency gate. Latency and the full evaluation run on a GPU server with [vLLM](https://docs.vllm.ai/), using the same commands with `--server vllm`. Each preset switches off Qwen3.5's thinking step in the way its server expects:
+
+| `--server` | Extra request fields |
+| --- | --- |
+| `lmstudio` (default) | `reasoning_effort: "none"` |
+| `vllm` | `chat_template_kwargs: {"enable_thinking": false}` |
+| `generic` | none |
+
+A person runs these steps on the server, not an agent. Send back the `report.json` and `cases.jsonl` from step 5, the `ask` output from step 4, and the model name and revision.
+
+1. **Install.** You need Linux, an NVIDIA GPU with at least 24 GB of memory for the 9B model in bfloat16, Python 3.12, and uv.
+   ```bash
+   git clone https://github.com/cognivo-ai/arrakis.git && cd arrakis && make install
+   uv pip install vllm
+   ```
+2. **Copy the corpus and verify it.** Corpora are not in Git.
+   ```bash
+   rsync -a <mac>:huquqim-ai-data/lexuz/core/sha256-6a8afa34…/ corpus/core/
+   uv run python -m huquqim_ml.cli verify corpus/core    # prints the manifest; an error means a bad copy
+   ```
+3. **Start vLLM** with the same Qwen3.5 9B model as in development, and record its exact revision. Prompts reach about 8,000 tokens and replies up to 2,048.
+   ```bash
+   uv run vllm serve <qwen3.5-9b model id> --port 8000 --max-model-len 16384
+   curl -s localhost:8000/v1/models    # lists the model once it is ready
+   ```
+4. **Run one question.** Expect `"invalid": null`, an `outcome`, and `seconds`. If `invalid` is `"invalid_json"`, the thinking step was not switched off, so check `--server vllm`.
+   ```bash
+   uv run python -m huquqim_ml.cli ask corpus/core "Ish haqi qancha muddatda to'lanadi?" \
+     --server vllm --base-url http://localhost:8000/v1 --model <qwen3.5-9b model id>
+   ```
+5. **Evaluate.** The output folder must not already exist.
+   ```bash
+   uv run python -m huquqim_ml.cli evaluate corpus/core cases.jsonl runs/core-vllm \
+     --server vllm --base-url http://localhost:8000/v1 --model <qwen3.5-9b model id>
+   ```
+   In `report.json`, check `invalid_replies` (should be 0), `first_token_seconds` (prompt reading), `latency_seconds.p95` against the 10-second gate, and `lineage.server`, which should be `"vllm"`.
+
+vLLM also caches prompt prefixes by default, so a repeated run of the same cases shows shorter first-token times than new questions would. Report the first run.
