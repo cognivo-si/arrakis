@@ -1,33 +1,68 @@
-"""Shapes shared by capture, build and verify: slices, snapshots and corpus rows."""
+"""Shapes shared by capture, build and verify: corpus specs, snapshots and corpus rows."""
 
 from dataclasses import dataclass
 from typing import Any, TypedDict
 
-SNAPSHOT_SCHEMA_VERSION = "1"
+# Version 2 holds several documents; version 1 (one chapter of one document) is
+# still read so that corpora captured with it rebuild byte for byte.
+SNAPSHOT_SCHEMA_VERSION = "2"
+SNAPSHOT_SCHEMA_VERSIONS = ("1", "2")
 CORPUS_SCHEMA_VERSION = "1"
 
 Snapshot = dict[str, Any]
 
 
 @dataclass(frozen=True)
-class CorpusSlice:
-    """One chapter of the main act (annex 0) of one document in one language."""
+class DocumentScope:
+    """The main act (annex 0) of one document, or one chapter of it."""
 
-    name: str
     document_id: int
-    language: str
-    chapter: str
+    chapter: str | None = None
 
     def contains(self, chapter: str | None) -> bool:
+        if self.chapter is None:
+            return True
         return chapter == self.chapter or (chapter or "").startswith(f"{self.chapter} / ")
 
 
-WAGES = CorpusSlice(
+@dataclass(frozen=True)
+class CorpusSpec:
+    """A named set of documents in one language."""
+
+    name: str
+    language: str
+    documents: tuple[DocumentScope, ...]
+
+    def __post_init__(self) -> None:
+        ids = [scope.document_id for scope in self.documents]
+        if not ids or len(set(ids)) != len(ids):
+            raise ValueError(f"corpus {self.name} needs distinct documents")
+
+
+LABOR_CODE = -6257288  # in force from 30.04.2023
+
+WAGES = CorpusSpec(
     name="wages",
-    document_id=-6257288,  # Labor Code, in force from 30.04.2023
     language="uz_latn",
-    chapter="15-bob. Mehnatga haq toʻlash",
+    documents=(DocumentScope(LABOR_CODE, "15-bob. Mehnatga haq toʻlash"),),
 )
+
+# Whole acts for the journeys in the design: wages and employment, purchases,
+# housing and family. Neighbouring acts give retrieval realistic distractors.
+CORE = CorpusSpec(
+    name="core",
+    language="uz_latn",
+    documents=(
+        DocumentScope(LABOR_CODE),
+        DocumentScope(-111189),  # Civil Code, part one
+        DocumentScope(-180552),  # Civil Code, part two
+        DocumentScope(-104720),  # Family Code
+        DocumentScope(-106136),  # Housing Code
+        DocumentScope(-4704),  # Law on the Protection of Consumer Rights
+    ),
+)
+
+CORPUS_SPECS = {spec.name: spec for spec in (WAGES, CORE)}
 
 
 class ProvisionRow(TypedDict):

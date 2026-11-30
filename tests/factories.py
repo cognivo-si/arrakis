@@ -5,12 +5,16 @@ import os
 from pathlib import Path
 from typing import Any
 
-from huquqim_ml.corpus import WAGES
+from huquqim_ml.corpus import WAGES, raw_page_path
+
+WAGE_SCOPE = WAGES.documents[0]
+assert WAGE_SCOPE.chapter is not None
+WAGE_CHAPTER: str = WAGE_SCOPE.chapter
 
 TEXT = "  SINOV MATNI. Mehnatga haq toʻlash.\nBu qator huquqiy manba emas, faqat test uchun.  "
 RAW_PAGE_MTIME = 1_763_766_356  # 2025-11-21T23:05:56Z
 DOCUMENT: dict[str, Any] = {
-    "id": WAGES.document_id,
+    "id": WAGE_SCOPE.document_id,
     "lang": "uz_latn",
     "title": "Synthetic metadata for the wage chapter",
     "url": "https://lex.uz/uz/docs/-6257288",
@@ -23,13 +27,13 @@ DOCUMENT: dict[str, Any] = {
 
 def article(seq: int, article_id: str, **changes: Any) -> dict[str, Any]:
     row: dict[str, Any] = {
-        "lex_uz_doc": WAGES.document_id,
+        "lex_uz_doc": WAGE_SCOPE.document_id,
         "lang": "uz_latn",
         "seq": seq,
         "annex_no": 0,
         "article_id": article_id,
         "article_display": f"{article_id}-modda",
-        "chapter": WAGES.chapter,
+        "chapter": WAGE_CHAPTER,
         "kind": "base",
         "status": "Y",
         "snapshot_date": "2026-11",
@@ -39,13 +43,14 @@ def article(seq: int, article_id: str, **changes: Any) -> dict[str, Any]:
 
 
 def snapshot(*articles: dict[str, Any]) -> dict[str, Any]:
+    """A version 1 snapshot: one chapter of one document."""
     return {
         "schema_version": "1",
         "slice": {
             "name": WAGES.name,
-            "document_id": WAGES.document_id,
+            "document_id": WAGE_SCOPE.document_id,
             "language": WAGES.language,
-            "chapter": WAGES.chapter,
+            "chapter": WAGE_CHAPTER,
         },
         "source": {
             "parquet_shards": [{"path": "articles/uz_latn-0.parquet", "sha256": "a" * 64}],
@@ -58,7 +63,10 @@ def snapshot(*articles: dict[str, Any]) -> dict[str, Any]:
 
 
 def write_export(root: Path) -> Path:
-    """Write a tiny Parquet export and a raw HTML page under ``root``; return the page path."""
+    """Write a tiny Parquet export and raw pages under ``root``; return the raw folder.
+
+    Document 1 is a second whole act for multi-document captures.
+    """
     import pyarrow as pa
     import pyarrow.parquet as pq
 
@@ -77,10 +85,16 @@ def write_export(root: Path) -> Path:
         article(14, "3") | {"lex_uz_doc": 1},
     ]
     pq.write_table(pa.Table.from_pylist(rows), root / "articles" / "uz_latn-00000-of-00001.parquet")
-    raw_html = root / "-6257288.html.gz"
-    raw_html.write_bytes(b"raw page")
-    os.utime(raw_html, (RAW_PAGE_MTIME, RAW_PAGE_MTIME))
-    return raw_html
+    raw_root = root / "raw"
+    for document_id, content, mtime in (
+        (WAGE_SCOPE.document_id, b"raw page", RAW_PAGE_MTIME),
+        (1, b"other page", RAW_PAGE_MTIME + 60),
+    ):
+        page = raw_page_path(raw_root, document_id)
+        page.parent.mkdir(parents=True, exist_ok=True)
+        page.write_bytes(content)
+        os.utime(page, (mtime, mtime))
+    return raw_root
 
 
 def read_rows(path: Path) -> list[dict[str, Any]]:

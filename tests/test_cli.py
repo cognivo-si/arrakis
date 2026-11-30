@@ -11,7 +11,7 @@ def test_cli_prepare_rebuild_and_verify(tmp_path: Path, capsys: pytest.CaptureFi
     raw_html = write_export(tmp_path / "export")
     first, second = tmp_path / "first", tmp_path / "second"
 
-    main(["prepare", "--source", str(tmp_path / "export"), "--raw-html", str(raw_html), str(first)])
+    main(["prepare", "--source", str(tmp_path / "export"), "--raw-root", str(raw_html), str(first)])
     main(["rebuild", str(first), str(second)])
     main(["verify", str(second)])
 
@@ -26,7 +26,7 @@ def test_cli_search_prints_ranked_hits(tmp_path: Path, capsys: pytest.CaptureFix
             "prepare",
             "--source",
             str(tmp_path / "export"),
-            "--raw-html",
+            "--raw-root",
             str(write_export(tmp_path / "export")),
             str(corpus),
         ]
@@ -55,7 +55,7 @@ def test_cli_ask_without_matching_provisions_skips_the_model(
     corpus = tmp_path / "corpus"
     raw_html = write_export(tmp_path / "export")
     main(
-        ["prepare", "--source", str(tmp_path / "export"), "--raw-html", str(raw_html), str(corpus)]
+        ["prepare", "--source", str(tmp_path / "export"), "--raw-root", str(raw_html), str(corpus)]
     )
     capsys.readouterr()
 
@@ -72,7 +72,7 @@ def test_cli_ask_reports_an_unreachable_model(
     corpus = tmp_path / "corpus"
     raw_html = write_export(tmp_path / "export")
     main(
-        ["prepare", "--source", str(tmp_path / "export"), "--raw-html", str(raw_html), str(corpus)]
+        ["prepare", "--source", str(tmp_path / "export"), "--raw-root", str(raw_html), str(corpus)]
     )
     capsys.readouterr()
 
@@ -96,7 +96,7 @@ def test_cli_search_accepts_an_analyzer(tmp_path: Path, capsys: pytest.CaptureFi
     corpus = tmp_path / "corpus"
     raw_html = write_export(tmp_path / "export")
     main(
-        ["prepare", "--source", str(tmp_path / "export"), "--raw-html", str(raw_html), str(corpus)]
+        ["prepare", "--source", str(tmp_path / "export"), "--raw-root", str(raw_html), str(corpus)]
     )
     capsys.readouterr()
 

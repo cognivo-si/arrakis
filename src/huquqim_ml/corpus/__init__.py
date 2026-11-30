@@ -9,18 +9,31 @@ A corpus directory holds:
 """
 
 from huquqim_ml.corpus.build import prepare_corpus
-from huquqim_ml.corpus.capture import capture_snapshot
-from huquqim_ml.corpus.model import WAGES, CorpusSlice, ProvisionRow, SearchRow, Snapshot
+from huquqim_ml.corpus.capture import capture_snapshot, raw_page_path
+from huquqim_ml.corpus.model import (
+    CORE,
+    CORPUS_SPECS,
+    WAGES,
+    CorpusSpec,
+    DocumentScope,
+    ProvisionRow,
+    SearchRow,
+    Snapshot,
+)
 from huquqim_ml.corpus.verify import read_snapshot, verify_corpus
 
 __all__ = [
+    "CORE",
+    "CORPUS_SPECS",
     "WAGES",
-    "CorpusSlice",
+    "CorpusSpec",
+    "DocumentScope",
     "ProvisionRow",
     "SearchRow",
     "Snapshot",
     "capture_snapshot",
     "prepare_corpus",
+    "raw_page_path",
     "read_snapshot",
     "verify_corpus",
 ]

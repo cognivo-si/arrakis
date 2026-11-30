@@ -28,32 +28,41 @@ make check     # lint, format check, type check, tests
 
 The legal source is the lex.uz crawl in the sibling `lex_uz_data` repository. Prepared corpora and other data artifacts are kept outside this repository and are never committed.
 
-### Wage corpus
+### Corpora
 
-The first corpus is the wage chapter (chapter 15) of the Labor Code, document `-6257288`, in Uzbek Latin. Capture it from the Parquet export, then rebuild it from its own snapshot to confirm the output is reproducible:
+A corpus spec names the documents to capture, each either the whole main act or a single chapter of it. Specs live in `src/huquqim_ml/corpus/model.py`:
+
+| Spec | Documents | Articles (November 2026 export) |
+| --- | --- | --- |
+| `wages` | Labor Code chapter 15 (wages) | 29 |
+| `core` | Labor Code, Civil Code parts one and two, Family Code, Housing Code, Law on the Protection of Consumer Rights, all in Uzbek Latin | 2,183 |
+
+Capture a spec from the Parquet export and the crawler's raw pages (`<raw>/<last three digits>/<id>.html.gz`), then rebuild it from its own snapshot to confirm that the output is reproducible:
 
 ```bash
-uv run python -m huquqim_ml.cli prepare \
+uv run python -m huquqim_ml.cli prepare --corpus core \
   --source ../lex_uz_data/data/hf_parquet \
-  --raw-html ../lex_uz_data/data/raw/288/-6257288.html.gz \
-  "$OUT/wages"
-uv run python -m huquqim_ml.cli rebuild "$OUT/wages" "$OUT/wages-rebuilt"
-diff -rq "$OUT/wages" "$OUT/wages-rebuilt"   # no output: byte-identical
-uv run python -m huquqim_ml.cli verify "$OUT/wages"
+  --raw-root ../lex_uz_data/data/raw \
+  "$OUT/core"
+uv run python -m huquqim_ml.cli rebuild "$OUT/core" "$OUT/core-rebuilt"
+diff -rq "$OUT/core" "$OUT/core-rebuilt"   # no output: byte-identical
+uv run python -m huquqim_ml.cli verify "$OUT/core"
 ```
+
+Snapshots are version 2, with one entry per document. Version 1 snapshots, which held one chapter of one document, still rebuild byte for byte. The retained wage corpus `sha256-82fdc692…` is a version 1 snapshot.
 
 A corpus directory contains:
 
 | File | Contents |
 | --- | --- |
-| `snapshot.json` | The captured rows, the Parquet shard hashes, and the raw page hash and download time |
+| `snapshot.json` | The captured rows, the Parquet shard hashes, and each document's raw page hash and download time |
 | `provisions.jsonl` | One row per article, valid against the `Provision` contract in `src/huquqim_ml/contracts/` |
 | `search.jsonl` | Lowercase search copies with apostrophe variants unified, keyed by `provision_version_id` |
 | `manifest.json` | SHA-256 and row count for each file above, and counts of excluded rows |
 
-`retrieved_at` comes from the raw page's modification time, because the crawler does not yet record download times. Copying the `lex_uz_data` folder resets that time, so a fresh capture from a copy gets a different `retrieved_at`. To get the same corpus, rebuild from the retained snapshot (`rebuild`), not by capturing again.
+Each document's `retrieved_at` comes from its raw page's modification time, because the crawler does not yet record download times. Copying the `lex_uz_data` folder resets that time, so a fresh capture from a copy gets a different `retrieved_at`. To get the same corpus, rebuild from the retained snapshot (`rebuild`), not by capturing again.
 
-`source_text` is the exact export text and is never normalized. `valid_from` is the act's entry-into-force date (`validity_provenance: act_entry_into_force`, `validity_reviewed: false`); article-level validity and legal review are still open.
+`source_text` is the exact export text and is never normalized. `valid_from` is each act's entry-into-force date (`validity_provenance: act_entry_into_force`, `validity_reviewed: false`); article-level validity and legal review are still open.
 
 ### Search
 
