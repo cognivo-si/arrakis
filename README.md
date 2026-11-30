@@ -17,6 +17,7 @@ make check     # lint, format check, type check, tests
 | --- | --- |
 | `src/huquqim_ml/corpus/` | Capture a lex.uz slice, build a corpus from it, verify it |
 | `src/huquqim_ml/retrieval/` | BM25 ranking over a corpus's `search.jsonl` |
+| `src/huquqim_ml/generate/` | Build `GenerateRequest` payloads from a corpus and BM25 hits |
 | `src/huquqim_ml/contracts/` | JSON Schemas shared with the full-stack project |
 | `src/huquqim_ml/common/` | Deterministic file writing, hashing, search-text normalization |
 | `src/huquqim_ml/cli.py` | Command line entry point |
@@ -62,3 +63,7 @@ uv run python -m huquqim_ml.cli search "$CORPUS" "Eng kam ish haqi" --top-k 8
 ```
 
 Questions use the same normalization as `search.jsonl`, so apostrophe variants (oʻ, o‘, o’, o`) match. There is no stemming yet, so inflected forms such as *muddatda* and *muddatlari* do not match, and there is no score threshold, so an unrelated question can still return weak hits. Neither can be tuned until questions are labeled with their correct articles.
+
+### Generate contract
+
+`src/huquqim_ml/contracts/generate.schema.json` holds `GenerateRequest`, `GenerateResponse` and the types they use, copied unchanged from the shared v2 wire definitions. `huquqim_ml.contracts.definition("generate", "GenerateRequest")` returns a schema for one definition. `huquqim_ml.generate.build_request` turns BM25 hits into a request whose passages carry the exact `source_text`, in rank order, at most eight. The cross-team fixture in `tests/fixtures/generate_example.json` is synthetic. The model call and the citation check come in later changes.

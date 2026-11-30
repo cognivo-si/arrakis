@@ -1,0 +1,48 @@
+{
+  "note": "Second claim cites a quote absent from the passage. Go drops it; only the first claim reaches A-AI.",
+  "request": {
+    "request_id": "fixture-request",
+    "release_id": "fixture-2026-01",
+    "question": "Uy egasi ertaga chiqib keting deyapti. Mumkinmi?",
+    "history": [],
+    "locale": "uz_latn",
+    "facts": [],
+    "domain": "housing",
+    "passages": [
+      {
+        "provision_version_id": "fixture-P3-v1",
+        "act_title": "Fixture housing act",
+        "locator": "Fixture §7",
+        "source_language": "uz_latn",
+        "text": "SINTETIK MATN. Ijaraga beruvchi shartnomani muddatidan oldin bekor qilish uchun ijarachini kamida bir oy oldin yozma ogohlantiradi."
+      }
+    ]
+  },
+  "response": {
+    "request_id": "fixture-request",
+    "model_revision": "fixture-llm-1",
+    "abstain": false,
+    "claims": [
+      {
+        "text": "Sinov matniga ko‘ra, uy egasi shartnomani muddatidan oldin bekor qilsa, kamida bir oy oldin yozma ogohlantirishi kerak.",
+        "citations": [
+          {
+            "provision_version_id": "fixture-P3-v1",
+            "quote": "ijarachini kamida bir oy oldin yozma ogohlantiradi"
+          }
+        ]
+      },
+      {
+        "text": "Uy egasi sizga jarima to‘lashi shart.",
+        "citations": [
+          {
+            "provision_version_id": "fixture-P3-v1",
+            "quote": "ijarachiga jarima to‘laydi"
+          }
+        ]
+      }
+    ],
+    "follow_up_question": null,
+    "risk_flags": []
+  }
+}
