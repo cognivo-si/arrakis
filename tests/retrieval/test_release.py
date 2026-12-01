@@ -126,10 +126,36 @@ def test_packaged_rankings_on_competing_provisions(tmp_path: Path) -> None:
     output = tmp_path / "output"
     build_indexes(release, output)
     index = load_index(output, RELEASE, "related")
+    assert index.revision == "release-bm25-v2-exact"
     assert index.search("Oila kodeksi 17-modda", 1)[0].provision_version_id == "c"
     for spelling in ("to'lov", "to‘lov"):
-        assert [hit.provision_version_id for hit in index.search(spelling, 5)] == ["a", "b"]
-    assert [hit.provision_version_id for hit in index.search("тўлов", 5)] == ["d"]
+        assert [hit.provision_version_id for hit in index.search(spelling, 5)] == ["a", "b", "d"]
+    assert index.search("тўлов", 5) == index.search("to‘lov", 5)
+    assert index.search("to‘lov", 5)[-1].article_locator == "17-модда"
     for limit in (0, 21):
         with pytest.raises(ValueError, match="top_k"):
             index.search("17-modda", limit)
+
+
+def test_old_packaged_index_keeps_original_index_tokens(tmp_path: Path) -> None:
+    content = json_line({"id": "legacy", "locator": "17-модда", "terms": {"тўлов": 1}})
+    (tmp_path / "related.jsonl").write_bytes(content)
+    (tmp_path / "manifest.json").write_bytes(
+        json_line(
+            {
+                "release_id": RELEASE,
+                "configuration": {
+                    "retrieval_revision": "release-bm25-v1-exact",
+                    "analyzer": "exact",
+                    "k1": 1.2,
+                    "b": 0.75,
+                },
+                "indexes": {"related": {"rows": 1, "sha256": sha256_hex(content)}},
+            }
+        )
+    )
+
+    index = load_index(tmp_path, RELEASE, "related")
+    assert index.revision == "release-bm25-v1-exact"
+    assert index.search("тўлов")[0].provision_version_id == "legacy"
+    assert index.search("to‘lov") == []

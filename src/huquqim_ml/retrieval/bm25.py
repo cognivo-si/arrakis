@@ -17,18 +17,26 @@ from pathlib import Path
 from huquqim_ml.common.text import search_copy
 from huquqim_ml.corpus import verify_corpus
 from huquqim_ml.retrieval.analyzers import DEFAULT_ANALYZER, term_function
+from huquqim_ml.retrieval.transliteration import (
+    transliterate_uzbek_cyrillic,
+    use_uzbek_transliteration,
+)
 
 K1 = 1.2
 B = 0.75
+BM25_VERSION = 2
 DEFAULT_TOP_K = 8  # the Generate step receives at most 8 passages
 
 # Letters and digits; an apostrophe inside a word keeps "to'lov" as one token.
 _TOKEN = re.compile(r"[^\W_]+(?:'[^\W_]+)*")
 
 
-def tokenize(text: str) -> list[str]:
-    """Split text into search tokens, using the same normalization as ``search.jsonl``."""
-    return _TOKEN.findall(search_copy(text))
+def tokenize(text: str, *, transliterate: bool = False) -> list[str]:
+    """Split normalized search text, optionally converting Uzbek Cyrillic to Latin."""
+    normalized = search_copy(text)
+    if transliterate:
+        normalized = transliterate_uzbek_cyrillic(normalized)
+    return _TOKEN.findall(normalized)
 
 
 @dataclass(frozen=True)
@@ -46,16 +54,26 @@ class Bm25Index:
         locators: dict[str, str] | None = None,
         corpus_manifest_sha256: str | None = None,
         analyzer: str = DEFAULT_ANALYZER,
+        *,
+        source_languages: Mapping[str, str] | None = None,
+        version: int = BM25_VERSION,
     ) -> None:
         """Index search text or restore previously analyzed term frequencies."""
         if not documents:
             raise ValueError("cannot index an empty corpus")
         self.corpus_manifest_sha256 = corpus_manifest_sha256
         self.analyzer = analyzer
+        self.revision = f"bm25-v{version}-{analyzer}"
+        self._transliterate = version >= 2
         self._term = term_function(analyzer)
         self._locators = locators or {}
+        languages = source_languages or {}
         self._terms = {
-            pid: Counter(self._analyze(value)) if isinstance(value, str) else value.copy()
+            pid: (
+                Counter(self._analyze(value, input_locale=languages.get(pid)))
+                if isinstance(value, str)
+                else value.copy()
+            )
             for pid, value in documents.items()
         }
         self._lengths = {pid: sum(terms.values()) for pid, terms in self._terms.items()}
@@ -79,10 +97,14 @@ class Bm25Index:
             {row["provision_version_id"]: row["article_locator"] for row in provisions},
             sha256((directory / "manifest.json").read_bytes()).hexdigest(),
             analyzer,
+            source_languages={
+                row["provision_version_id"]: row["source_language"] for row in provisions
+            },
         )
 
-    def _analyze(self, text: str) -> list[str]:
-        return [self._term(token) for token in tokenize(text)]
+    def _analyze(self, text: str, *, input_locale: str | None = None) -> list[str]:
+        transliterate = self._transliterate and use_uzbek_transliteration(text, input_locale)
+        return [self._term(token) for token in tokenize(text, transliterate=transliterate)]
 
     def search(
         self,
@@ -91,11 +113,20 @@ class Bm25Index:
         *,
         round_scores: bool = True,
         checkpoint: Callable[[], None] | None = None,
+        input_locale: str | None = None,
     ) -> list[Hit]:
         """Rank by full precision. By default display scores rounded to six decimal places."""
         if top_k < 1:
             raise ValueError("top_k must be at least 1")
-        query_terms = [term for term in dict.fromkeys(self._analyze(query)) if term in self._idf]
+        analyzed_query = self._analyze(query, input_locale=input_locale)
+        query_terms = [term for term in dict.fromkeys(analyzed_query) if term in self._idf]
+        if (
+            not query_terms
+            and self._transliterate
+            and use_uzbek_transliteration(query, input_locale)
+        ):
+            original = (self._term(token) for token in tokenize(query))
+            query_terms = [term for term in dict.fromkeys(original) if term in self._idf]
         if not query_terms:
             return []
         scores: dict[str, float] = {}

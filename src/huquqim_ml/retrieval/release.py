@@ -13,7 +13,8 @@ from jsonschema import Draft7Validator
 from huquqim_ml.common.io import json_line, json_lines, sha256_hex, write_new_directory
 from huquqim_ml.contracts import load_schema
 from huquqim_ml.retrieval.analyzers import DEFAULT_ANALYZER, term_function
-from huquqim_ml.retrieval.bm25 import K1, B, Bm25Index, Hit, tokenize
+from huquqim_ml.retrieval.bm25 import BM25_VERSION, K1, B, Bm25Index, Hit, tokenize
+from huquqim_ml.retrieval.transliteration import use_uzbek_transliteration
 
 _SCOPES = {"provisions.jsonl": "reviewed", "related_corpus.jsonl": "related"}
 _REQUIRED = {"provisions.jsonl", "rules.jsonl", "channels.jsonl"}
@@ -27,10 +28,10 @@ def _validate(validator: Draft7Validator, record: object, location: str) -> None
         raise ValueError(f"{location} {error.json_path}: {error.message}")
 
 
-def _configuration(analyzer: str) -> dict[str, Any]:
+def _configuration(analyzer: str, version: int = BM25_VERSION) -> dict[str, Any]:
     term_function(analyzer)
     return {
-        "retrieval_revision": f"release-bm25-v1-{analyzer}",
+        "retrieval_revision": f"release-bm25-v{version}-{analyzer}",
         "analyzer": analyzer,
         "k1": K1,
         "b": B,
@@ -71,10 +72,13 @@ def build_indexes(release: Path, output: Path, analyzer: str = DEFAULT_ANALYZER)
                 raise ValueError(f"source text checksum mismatch: {pid}")
             seen.add(pid)
             text = " ".join(row[key] for key in ("act_title", "article_locator", "source_text"))
+            tokens = tokenize(
+                text, transliterate=use_uzbek_transliteration(text, row["source_language"])
+            )
             records[scope][pid] = {
                 "id": pid,
                 "locator": row["article_locator"],
-                "terms": Counter(analyze_term(token) for token in tokenize(text)),
+                "terms": Counter(analyze_term(token) for token in tokens),
             }
     files = {
         f"{scope}.jsonl": json_lines(rows[pid] for pid in sorted(rows))
@@ -133,7 +137,12 @@ def load_index(directory: Path, release_id: str, scope: str) -> ReleaseIndex:
     if manifest["release_id"] != release_id:
         raise ValueError("RELEASE_UNAVAILABLE: index does not serve the requested release")
     config = manifest["configuration"]
-    if config != _configuration(config["analyzer"]):
+    analyzer = config["analyzer"]
+    if config == _configuration(analyzer):
+        version = BM25_VERSION
+    elif config == _configuration(analyzer, version=1):
+        version = 1
+    else:
         raise ValueError("unsupported BM25 index configuration")
     content = (directory / f"{scope}.jsonl").read_bytes()
     entry = manifest["indexes"][scope]
@@ -147,5 +156,5 @@ def load_index(directory: Path, release_id: str, scope: str) -> ReleaseIndex:
         locators[row["id"]] = row["locator"]
     if len(terms) != entry["rows"]:
         raise ValueError(f"index row count mismatch: {scope}")
-    ranker = Bm25Index(terms, locators, analyzer=config["analyzer"]) if terms else None
+    ranker = Bm25Index(terms, locators, analyzer=analyzer, version=version) if terms else None
     return ReleaseIndex(release_id, config["retrieval_revision"], ranker)

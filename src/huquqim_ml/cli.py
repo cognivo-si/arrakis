@@ -38,6 +38,7 @@ from huquqim_ml.generate import (
     read_provisions,
 )
 from huquqim_ml.retrieval import ANALYZERS, DEFAULT_ANALYZER, DEFAULT_TOP_K, Bm25Index
+from huquqim_ml.retrieval.bm25 import BM25_VERSION
 from huquqim_ml.retrieval.release import build_indexes, load_index
 
 
@@ -201,7 +202,7 @@ def _evaluate(args: argparse.Namespace) -> dict[str, Any]:
         benchmark_lineage = {
             "manifest_sha256": benchmark_digest,
             "split": args.split,
-            "retrieval_revision": f"bm25-v1-{args.analyzer}",
+            "retrieval_revision": f"bm25-v{BM25_VERSION}-{args.analyzer}",
             "evaluator_platform": platform.platform(),
             "serving_hardware": args.hardware,
         }

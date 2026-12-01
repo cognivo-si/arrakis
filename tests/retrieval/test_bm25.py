@@ -52,6 +52,35 @@ def test_apostrophe_variants_in_the_question_still_match() -> None:
         assert [hit.provision_version_id for hit in index.search(question)] == ["a"]
 
 
+@pytest.mark.parametrize(
+    ("cyrillic", "expected"),
+    [
+        ("Шўрсув чақалоқ ғалла ҳужжат", ["sho'rsuv", "chaqaloq", "g'alla", "hujjat"]),
+        ("Ёшлик Юзқудуқ Янгиарик", ["yoshlik", "yuzquduq", "yangiarik"]),
+        ("Етимоғ бер поезд съезд судочье", ["yetimog", "ber", "poyezd", "s'yezd", "sudoch'ye"]),
+        ("Цирк эълон", ["tsirk", "e'lon"]),
+    ],
+)
+def test_tokenize_transliterates_uzbek(cyrillic: str, expected: list[str]) -> None:
+    assert tokenize(cyrillic, transliterate=True) == expected
+
+
+def test_search_transliterates_uzbek_queries_and_preserves_russian_search() -> None:
+    index = Bm25Index({"wages": "ish haqi toʻlash", "russian": "зарплата", "salary": "maosh"})
+
+    expected = index.search("ish haqi toʻlash")
+    assert expected
+    assert index.search("иш ҳақи тўлаш") == expected
+    assert index.search("ish ҳақи тўлаш") == expected
+    assert index.search("иш ҳақи ту\u0306лаш") == expected
+    assert [hit.provision_version_id for hit in index.search("Маош", input_locale="uz_cyrl")] == [
+        "salary"
+    ]
+    assert [hit.provision_version_id for hit in index.search("зарплата")] == ["russian"]
+    assert [hit.provision_version_id for hit in index.search("зарплата қ")] == ["russian"]
+    assert index.search("maosh", input_locale="uz_latn")
+
+
 def test_no_shared_terms_returns_nothing() -> None:
     index = Bm25Index({"a": "ish haqi"})
 
