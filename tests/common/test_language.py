@@ -1,6 +1,14 @@
+import json
+from pathlib import Path
+
 import pytest
 
 from huquqim_ml.common.language import Language, Script, detect_input_language
+from huquqim_ml.retrieval.transliteration import use_uzbek_transliteration
+
+_HOLDOUT = json.loads(
+    (Path(__file__).parents[1] / "fixtures" / "language_detection_holdout.json").read_bytes()
+)
 
 
 # Uzbek Cyrillic and Russian demo wording is unreviewed.
@@ -55,3 +63,37 @@ def test_distinguishes_language_from_script(text: str, language: Language, scrip
         "script": script,
         "uncertain": language == "und",
     }
+
+
+@pytest.mark.parametrize(
+    ("text", "script"),
+    [
+        ("Уч ойдан бери маош беришмаяпти", "Cyrl"),
+        ("Директор маошни кечиктиряпти", "Cyrl"),
+        ("Ish beruvchi maoshimni bermayapti", "Latn"),
+    ],
+)
+def test_generalizes_to_reported_wage_queries(text: str, script: Script) -> None:
+    assert detect_input_language(text) == {"language": "uz", "script": script, "uncertain": False}
+
+
+@pytest.mark.parametrize(
+    ("group", "text"),
+    [
+        pytest.param(group, text, id=f"{group}-{number:02}")
+        for group, sentences in _HOLDOUT["cases"].items()
+        for number, text in enumerate(sentences, 1)
+    ],
+)
+def test_draft_holdout_search_routing(group: str, text: str) -> None:
+    detected = detect_input_language(text)
+    if group == "ru":
+        assert detected["language"] != "uz"
+        if not detected["uncertain"]:
+            assert not use_uzbek_transliteration(text)
+    elif group.startswith("uz_cyrl"):
+        assert detected["script"] == "Cyrl"
+        assert use_uzbek_transliteration(text)
+    else:
+        assert detected["script"] == "Latn"
+        assert not use_uzbek_transliteration(text)

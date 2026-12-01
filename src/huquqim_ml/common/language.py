@@ -20,22 +20,77 @@ UZBEK_CYRILLIC_MARKERS = frozenset("ўқғҳ")
 _WORD = re.compile(r"[^\W\d_]+(?:'[^\W\d_]+)*")
 _UZBEK_LATIN_WORDS = frozenset(
     "adashdim bilmayman do'kon do'kondan ham hozir ikki ishlamay keyin oldim oylik "
-    "qachon qoldi qolganini to'lashdi yarmini".split()
+    "qachon qoldi qolganini to'lashdi yarmini "
+    "beruvchi beruvchidan beruvchining maosh maoshim maoshimni maoshni maoshidan "
+    "oyligini oyligimni oyligining oylikni sotuvchi sotuvchidan sotuvchini sotuvchining "
+    "telefonim telefonimni telefonni telefonning telefondan".split()
 )
 _UZBEK_CYRILLIC_WORDS = frozenset(
     "адашдим билмайман дўкон дўкондан ҳозир икки ишламай кейин олдим ойлик "
-    "қачон қолди қолганини тўлашди ҳам ярмини".split()
+    "қачон қолди қолганини тўлашди ҳам ярмини "
+    "берувчи берувчидан берувчининг маош маошим маошимни маошни маошидан "
+    "ойлигини ойлигимни ойлигининг ойликни сотувчи сотувчидан сотувчини сотувчининг "
+    "телефоним телефонимни телефонни телефоннинг телефондан".split()
 )
-_UZBEK_LATIN_ENDINGS = ("ning", "ni", "dan", "gan", "di", "dim", "lar")
-_UZBEK_CYRILLIC_ENDINGS = ("нинг", "ни", "дан", "ган", "ди", "дим", "лар")
+# Bare telefon/телефон is shared. Inflected Uzbek forms contribute evidence above.
+_UZBEK_LATIN_ENDINGS = (
+    "ning",
+    "ni",
+    "dan",
+    "gan",
+    "di",
+    "dim",
+    "lar",
+    "yapti",
+    "mayapti",
+    "madi",
+    "ishmayapti",
+    "ib",
+    "moqda",
+)
+_UZBEK_CYRILLIC_ENDINGS = (
+    "нинг",
+    "ни",
+    "дан",
+    "ган",
+    "ди",
+    "дим",
+    "лар",
+    "япти",
+    "маяпти",
+    "мади",
+    "ишмаяпти",
+    "иб",
+    "моқда",
+)
 _RUSSIAN_WORDS = frozenset(
     "выплатили зарплата зарплату зарплаты магазине купил купила ошибся ошиблась "
-    "остальное перестал работать только через".split()
+    "остальное перестал работать только через ведомость деньги покупатель "
+    "продавец продавцу работодатель".split()
 )
 _RUSSIAN_FUNCTION_WORDS = frozenset(
-    "а в во вы для до за и из к как мне мы на не но о он она по с что я".split()
+    "а в во вы для до его её за и из к как мне мы на не но о он она от по пожалуйста "
+    "после при с уже что это я".split()
 )
-_RUSSIAN_ENDINGS = ("ого", "ему", "ыми", "ами", "ешь", "ется", "ются", "лась", "лись")
+_RUSSIAN_ENDINGS = (
+    "ого",
+    "ему",
+    "ыми",
+    "ами",
+    "ешь",
+    "ется",
+    "ются",
+    "лся",
+    "лась",
+    "лись",
+    "ость",
+    "аться",
+    "яться",
+    "ение",
+    "ения",
+    "тель",
+    "теля",
+)
 
 
 def _script(text: str) -> Script:
@@ -50,7 +105,7 @@ def _script(text: str) -> Script:
 
 
 def _word_evidence(words: set[str], lexicon: frozenset[str], endings: tuple[str, ...]) -> int:
-    # A known word is stronger evidence than a suffix, which can occur by chance.
+    # Each word contributes once. A known word is stronger than an ending match.
     return 2 * len(words & lexicon) + sum(
         len(word) >= 5 and word.endswith(endings) for word in words - lexicon
     )

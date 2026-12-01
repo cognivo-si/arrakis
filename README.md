@@ -78,11 +78,13 @@ uv run python -m huquqim_ml.cli search "$CORPUS" "Eng kam ish haqi" --top-k 8
 
 Search normalizes apostrophe variants (oʻ, o‘, o’, o`). There is no score threshold, so an unrelated question can still return weak hits.
 
-BM25 v2 converts Uzbek Cyrillic to Latin for search. It uses the labeled input
-language in frozen evaluations. For requests without a label, letters such as ў,
-қ, ғ, and ҳ trigger transliteration. BM25 retries the original tokens when the
-converted query has no matching terms. The retained corpus snapshots and
-quoted `source_text` retain their original bytes. [Uzbek Cyrillic correspondence table](https://assets.publishing.service.gov.uk/media/636cda6dd3bf7f16466f478f/TABLE_OF_CORRESPONDENCES_FOR_UZBEK_2022_final.pdf)
+BM25 v2 tries Uzbek Latin transliteration for unlabeled Cyrillic queries unless
+the detector is confident they are Russian. Queries with uncertain language
+still try Latin, then retry the original tokens if the converted query has no
+matching terms. Mixed-script queries keep the existing trigger based on the
+letters ў, қ, ғ, and ҳ. Explicit input labels, including those in frozen
+evaluations, keep their existing behavior. Document tokenization and quoted
+`source_text` are unchanged. [Uzbek Cyrillic correspondence table](https://assets.publishing.service.gov.uk/media/636cda6dd3bf7f16466f478f/TABLE_OF_CORRESPONDENCES_FOR_UZBEK_2022_final.pdf)
 
 `--analyzer` (on `search`, `ask` and `evaluate`) chooses how words become index terms. It applies to documents and questions alike and is recorded in evaluation lineage:
 
@@ -114,6 +116,8 @@ The output manifest pins the input manifest digest, analyzer, BM25 revision and 
 checksums. An identical build may reuse the output directory. A conflicting build fails.
 Build into a new directory to enable Cyrillic transliteration. Existing
 `release-bm25-v1` packages keep their original tokenization when loaded.
+Runtime responses for v2 packages report `release-bm25-v2-<analyzer>-query-v3`.
+The artifact still records `release-bm25-v2-<analyzer>` in its manifest.
 
 ```bash
 uv run python -m huquqim_ml.cli build-index tests/fixtures/release "$OUT/index"

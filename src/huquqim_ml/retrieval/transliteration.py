@@ -57,13 +57,13 @@ def use_index_transliteration(text: str, source_locale: str | None = None) -> bo
 
 
 def use_uzbek_transliteration(text: str, input_locale: str | None = None) -> bool:
-    """Infer Uzbek Cyrillic for unlabeled search queries."""
-    if use_index_transliteration(text, input_locale):
-        return True
+    """Try Uzbek transliteration for unlabeled Cyrillic unless confidently Russian."""
     if input_locale is not None:
-        return False
-    language = detect_input_language(text)
-    return language["script"] == "Cyrl" and language["language"] == "uz"
+        return use_index_transliteration(text, input_locale)
+    detected = detect_input_language(text)
+    if detected["script"] == "Cyrl":
+        return detected["language"] != "ru" or detected["uncertain"]
+    return use_index_transliteration(text)
 
 
 def transliterate_uzbek_cyrillic(text: str) -> str:

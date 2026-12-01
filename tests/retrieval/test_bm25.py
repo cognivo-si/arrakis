@@ -3,6 +3,7 @@ from pathlib import Path
 
 import pytest
 
+from huquqim_ml.common.language import detect_input_language
 from huquqim_ml.corpus import prepare_corpus
 from huquqim_ml.retrieval import Bm25Index, tokenize
 from tests.factories import article, snapshot
@@ -104,6 +105,16 @@ def test_inferred_language_does_not_change_unlabeled_document_tokens() -> None:
 
     assert index.search("Oktabr oyligimning yarmini oldim.") == []
     assert [hit.provision_version_id for hit in index.search(cyrillic)] == ["original"]
+
+
+def test_uncertain_cyrillic_tries_latin_then_retries_original_tokens() -> None:
+    query = "Манзил"
+    assert detect_input_language(query)["uncertain"]
+    mixed_index = Bm25Index({"latin": "manzil", "original": "манзил"})
+    original_index = Bm25Index({"original": "манзил"})
+
+    assert [hit.provision_version_id for hit in mixed_index.search(query)] == ["latin"]
+    assert [hit.provision_version_id for hit in original_index.search(query)] == ["original"]
 
 
 def test_no_shared_terms_returns_nothing() -> None:
