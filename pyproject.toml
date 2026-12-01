@@ -4,7 +4,14 @@ version = "0.1.0"
 description = "Retrieval and grounded generation over Uzbek legislation for Huquqim AI"
 readme = "README.md"
 requires-python = ">=3.12"
-dependencies = ["anyio>=4.4", "fastapi>=0.115", "jsonschema>=4.23", "referencing>=0.28.4", "uvicorn>=0.34"]
+dependencies = [
+    "anyio>=4.4",
+    "fastapi>=0.115",
+    "httpx>=0.28",
+    "jsonschema>=4.23",
+    "referencing>=0.28.4",
+    "uvicorn>=0.34",
+]
 
 [project.optional-dependencies]
 parquet = ["pyarrow>=26.0.1"]

@@ -35,7 +35,7 @@ def generate(request: GenerateRequest, completer: Completer) -> Generation:
     reply_text = completion.text
     seconds = round(time.monotonic() - started, 3)
 
-    response = _to_response(request, reply_text, completer.model)
+    response = to_response(request, reply_text, completer.model)
     verification = verify_response(request, reply_text if response is None else response)
     return Generation(
         reply_text,
@@ -50,25 +50,28 @@ def generate(request: GenerateRequest, completer: Completer) -> Generation:
     )
 
 
-def _to_response(
-    request: GenerateRequest, reply_text: str, model_revision: str
+def to_response(
+    request: GenerateRequest, reply: object, model_revision: str
 ) -> dict[str, Any] | None:
     """Map passage numbers to IDs and add the fields the service owns; None if unusable."""
-    try:
-        reply = json.loads(reply_text)
-    except json.JSONDecodeError:
-        return None
+    if isinstance(reply, str):
+        try:
+            reply = json.loads(reply)
+        except (ValueError, RecursionError):
+            return None
     if not isinstance(reply, dict) or not isinstance(reply.get("claims"), list):
         return None
     ids = [p["provision_version_id"] for p in request["passages"]]
     claims = []
     for claim in reply["claims"]:
+        if not isinstance(claim, dict) or not isinstance(claim.get("citations"), list):
+            return None
         citations = [
             {
                 "provision_version_id": _passage_id(ids, citation.get("passage")),
                 "quote": citation.get("quote"),
             }
-            for citation in (claim.get("citations") or [])
+            for citation in claim["citations"]
             if isinstance(citation, dict)
         ]
         claims.append({"text": claim.get("text"), "citations": citations})
@@ -90,6 +93,11 @@ def _unique(values: object) -> object:
 
 
 def _passage_id(ids: list[str], number: object) -> str:
-    if isinstance(number, int) and not isinstance(number, bool) and 1 <= number <= len(ids):
-        return ids[number - 1]
+    if (
+        isinstance(number, (int, float))
+        and not isinstance(number, bool)
+        and 1 <= number <= len(ids)
+        and number == int(number)
+    ):
+        return ids[int(number) - 1]
     return f"invalid-passage-{number}"

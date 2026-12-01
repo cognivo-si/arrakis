@@ -174,6 +174,20 @@ body, and 503 when busy or past the deadline.
 
 ### Generate contract
 
+`POST /internal/v1/generate` uses the same service token and release ID as Analyze.
+To enable it, set `HUQUQIM_MODEL_BASE_URL` to the model server's OpenAI-compatible
+base URL (including `/v1`), `HUQUQIM_MODEL` to its served model name, and
+`HUQUQIM_MODEL_REVISION` to the pinned weights revision. `HUQUQIM_MODEL_SERVER`
+defaults to `vllm`. Then use the Uvicorn command in the Analyze section.
+
+Go supplies the passages and verifies every returned citation. Responses include
+`model_revision` in the JSON and `X-Prompt-Version` in the headers. Empty evidence
+returns an abstention without a model call. Malformed model output also returns
+an abstention. The endpoint admits two concurrent requests per process, accepts
+bodies up to 1 MiB, and caps the end-to-end budget at 8 seconds. Go can pass a
+shorter budget with `X-Request-Timeout-Ms`. Capacity, timeout, and model connection
+errors return a 503 with a machine-readable error code.
+
 `src/huquqim_ml/contracts/generate.schema.json` holds `GenerateRequest`, `GenerateResponse` and the types they use, copied unchanged from the shared v2 wire definitions. `huquqim_ml.contracts.definition("generate", "GenerateRequest")` returns a schema for one definition. `huquqim_ml.generate.build_request` turns BM25 hits into a request whose passages carry the exact `source_text`, in rank order, at most eight. The cross-team fixture in `tests/fixtures/generate_example.json` is synthetic. 
 ### Citation check
 

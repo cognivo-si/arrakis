@@ -69,7 +69,7 @@ def verify_response(request: GenerateRequest, response: str | Mapping[str, Any])
     if isinstance(response, str):
         try:
             response = json.loads(response)
-        except json.JSONDecodeError:
+        except (ValueError, RecursionError):
             return Verification("limited", abstained=True, invalid="invalid_json")
     if not isinstance(response, Mapping) or not _response_validator().is_valid(response):
         return Verification("limited", abstained=True, invalid="schema")

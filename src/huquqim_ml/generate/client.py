@@ -39,6 +39,26 @@ SERVER_PRESETS: dict[str, dict[str, Any]] = {
 DEFAULT_SERVER = "lmstudio"
 
 
+def chat_body(
+    model: str,
+    server: str,
+    max_tokens: int,
+    messages: list[dict[str, str]],
+    schema: dict[str, Any],
+) -> dict[str, Any]:
+    return {
+        "model": model,
+        "messages": messages,
+        "temperature": 0,
+        "max_tokens": max_tokens,
+        **SERVER_PRESETS[server],
+        "response_format": {
+            "type": "json_schema",
+            "json_schema": {"name": "generate_reply", "strict": True, "schema": schema},
+        },
+    }
+
+
 @dataclass(frozen=True)
 class ChatClient:
     """Streams ``POST {base_url}/chat/completions`` at temperature 0 with a JSON schema.
@@ -60,17 +80,9 @@ class ChatClient:
 
     def complete(self, messages: list[dict[str, str]], schema: dict[str, Any]) -> Completion:
         body = {
-            "model": self.model,
-            "messages": messages,
-            "temperature": 0,
-            "max_tokens": self.max_tokens,
-            **SERVER_PRESETS[self.server],
+            **chat_body(self.model, self.server, self.max_tokens, messages, schema),
             "stream": True,
             "stream_options": {"include_usage": True},
-            "response_format": {
-                "type": "json_schema",
-                "json_schema": {"name": "generate_reply", "strict": True, "schema": schema},
-            },
         }
         request = urllib.request.Request(
             f"{self.base_url.rstrip('/')}/chat/completions",
