@@ -1,0 +1,135 @@
+import json
+import shutil
+import subprocess
+import sys
+from pathlib import Path
+from typing import Any
+
+import pytest
+
+from huquqim_ml.common.io import json_line, sha256_hex
+from huquqim_ml.retrieval.release import build_indexes, load_index
+
+FIXTURE = Path(__file__).parents[1] / "fixtures" / "release"
+RELEASE = "fixture-2026-01"
+
+
+def test_fresh_process_reloads_each_index(tmp_path: Path) -> None:
+    def cli(*args: str | Path) -> dict[str, Any]:
+        output = subprocess.check_output([sys.executable, "-m", "huquqim_ml.cli", *args])
+        result: dict[str, Any] = json.loads(output)
+        return result
+
+    first, second = tmp_path / "first", tmp_path / "second"
+    manifest = cli("build-index", FIXTURE, first)
+    assert cli("build-index", FIXTURE, second) == manifest
+    assert cli("build-index", FIXTURE, first) == manifest
+    for path in first.iterdir():
+        assert path.read_bytes() == (second / path.name).read_bytes()
+    for scope, query, expected in [
+        ("reviewed", "Fixture consumer act §1", ["fixture-P1-v1"]),
+        ("reviewed", "ijarachi", []),
+        ("related", "Fixture housing act §7", ["fixture-P3-v1"]),
+        ("related", "unmatchedword", []),
+    ]:
+        result = cli("search-index", first, RELEASE, scope, query)
+        assert [hit["provision_version_id"] for hit in result["hits"]] == expected
+        assert result["release_id"] == RELEASE
+
+
+def test_rejects_corruption_and_wrong_release(tmp_path: Path) -> None:
+    release = tmp_path / "release"
+    shutil.copytree(FIXTURE, release)
+    output = tmp_path / "output"
+    build_indexes(release, output)
+    with pytest.raises(ValueError, match="RELEASE_UNAVAILABLE"):
+        load_index(output, "another-release", "reviewed")
+    (output / "reviewed.jsonl").write_bytes(b"")
+    with pytest.raises(ValueError, match="checksum"):
+        load_index(output, RELEASE, "reviewed")
+    (release / "rules.jsonl").write_bytes(b"")
+    with pytest.raises(ValueError, match="checksum"):
+        build_indexes(release, tmp_path / "bad")
+    assert not (tmp_path / "bad").exists()
+
+
+def test_optional_related_file_and_conflicting_rebuild(tmp_path: Path) -> None:
+    release = tmp_path / "release"
+    shutil.copytree(FIXTURE, release)
+    manifest = json.loads((release / "manifest.json").read_bytes())
+    output = tmp_path / "output"
+    build_indexes(release, output)
+    manifest["files"] = [f for f in manifest["files"] if f["path"] != "related_corpus.jsonl"]
+    (release / "related_corpus.jsonl").unlink()
+    (release / "manifest.json").write_bytes(json_line(manifest))
+    with pytest.raises(FileExistsError):
+        build_indexes(release, output)
+    empty = tmp_path / "empty-related"
+    build_indexes(release, empty)
+    assert load_index(empty, RELEASE, "related").search("fixture", 5) == []
+
+
+@pytest.mark.parametrize("change", ["reviewed", "text-hash", "duplicate-id", "row-count"])
+def test_rejects_inconsistent_release(tmp_path: Path, change: str) -> None:
+    release = tmp_path / "release"
+    shutil.copytree(FIXTURE, release)
+    path = release / "related_corpus.jsonl"
+    row = json.loads(path.read_bytes())
+    if change == "reviewed":
+        row["reviewed"] = True
+    elif change == "text-hash":
+        row["source_text"] += " changed"
+    elif change == "duplicate-id":
+        row["provision_version_id"] = "fixture-P1-v1"
+    path.write_bytes(json_line(row))
+    manifest = json.loads((release / "manifest.json").read_bytes())
+    entry = next(f for f in manifest["files"] if f["path"] == path.name)
+    entry["sha256"] = sha256_hex(path.read_bytes())
+    if change == "row-count":
+        entry["rows"] += 1
+    (release / "manifest.json").write_bytes(json_line(manifest))
+    with pytest.raises(ValueError):
+        build_indexes(release, tmp_path / "index")
+
+
+def test_packaged_rankings_on_competing_provisions(tmp_path: Path) -> None:
+    release = tmp_path / "release"
+    shutil.copytree(FIXTURE, release)
+    path = release / "related_corpus.jsonl"
+    template = json.loads(path.read_bytes())
+    rows = []
+    for pid, title, body, language in [
+        ("b", "Mehnat kodeksi", "Toʻlov sanasi", "uz_latn"),
+        ("a", "Mehnat kodeksi", "Toʻlov sanasi", "uz_latn"),
+        ("c", "Oila kodeksi", "Nikoh yoshi", "uz_latn"),
+        ("d", "Меҳнат кодекси", "Тўлов санаси", "uz_cyrl"),
+    ]:
+        rows.append(
+            json_line(
+                template
+                | {
+                    "provision_version_id": pid,
+                    "official_act_id": title,
+                    "act_title": title,
+                    "article_locator": "17-modda" if language == "uz_latn" else "17-модда",
+                    "source_language": language,
+                    "source_text": body,
+                    "source_text_sha256": sha256_hex(body.encode()),
+                }
+            )
+        )
+    path.write_bytes(b"".join(rows))
+    manifest = json.loads((release / "manifest.json").read_bytes())
+    entry = next(f for f in manifest["files"] if f["path"] == path.name)
+    entry.update(rows=len(rows), sha256=sha256_hex(path.read_bytes()))
+    (release / "manifest.json").write_bytes(json_line(manifest))
+    output = tmp_path / "output"
+    build_indexes(release, output)
+    index = load_index(output, RELEASE, "related")
+    assert index.search("Oila kodeksi 17-modda", 1)[0].provision_version_id == "c"
+    for spelling in ("to'lov", "to‘lov"):
+        assert [hit.provision_version_id for hit in index.search(spelling, 5)] == ["a", "b"]
+    assert [hit.provision_version_id for hit in index.search("тўлов", 5)] == ["d"]
+    for limit in (0, 21):
+        with pytest.raises(ValueError, match="top_k"):
+            index.search("17-modda", limit)

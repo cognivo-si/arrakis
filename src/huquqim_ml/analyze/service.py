@@ -1,5 +1,6 @@
-"""Journey, domain and candidate retrieval for local Analyze requests."""
+"""Journey, domain and candidate retrieval for Analyze requests."""
 
+from collections.abc import Callable
 from typing import Any, TypedDict
 
 from jsonschema import Draft7Validator
@@ -8,8 +9,17 @@ from huquqim_ml.analyze.mentions import Mention, extract_mentions
 from huquqim_ml.analyze.topics import classify
 from huquqim_ml.contracts import definition
 from huquqim_ml.retrieval import Bm25Index
+from huquqim_ml.retrieval.release import ReleaseIndex
 
 _REQUEST = Draft7Validator(definition("analyze", "AnalyzeRequest"))
+
+
+class InvalidAnalyzeRequest(ValueError):
+    pass
+
+
+class ReleaseUnavailable(ValueError):
+    pass
 
 
 class TextAnalysis(TypedDict):
@@ -28,22 +38,38 @@ def analyze_text(
     )
 
 
-def analyze(index: Bm25Index, request: dict[str, Any]) -> dict[str, Any]:
-    """Retrieve candidates from the requested development release using the question alone."""
+def analyze(
+    index: Bm25Index | ReleaseIndex,
+    request: dict[str, Any],
+    *,
+    checkpoint: Callable[[], None] | None = None,
+) -> dict[str, Any]:
+    """Retrieve candidates from the requested release using the question alone."""
     error = next(_REQUEST.iter_errors(request), None)
     if error is not None:
-        raise ValueError(f"invalid AnalyzeRequest at {error.json_path}: {error.message}")
-    manifest = index.corpus_manifest_sha256
-    if manifest is None or request["release_id"] != f"dev-{manifest}":
-        raise ValueError("RELEASE_UNAVAILABLE: index does not serve the requested release")
+        raise InvalidAnalyzeRequest(f"invalid AnalyzeRequest at {error.json_path}: {error.message}")
+
+    release_id: str | None
+    if isinstance(index, ReleaseIndex):
+        release_id = index.release_id
+        revision = index.revision
+    else:
+        manifest = index.corpus_manifest_sha256
+        release_id = None if manifest is None else f"dev-{manifest}"
+        revision = f"bm25-v1-{index.analyzer}"
+    if request["release_id"] != release_id:
+        raise ReleaseUnavailable("RELEASE_UNAVAILABLE: index does not serve the requested release")
 
     # Draft 7 accepts integral JSON numbers such as 2.0 for an integer field.
     top_k = int(request.get("top_k", 10))
-    hits = index.search(request["question"], top_k, round_scores=False)
+    if isinstance(index, ReleaseIndex):
+        hits = index.search(request["question"], top_k, checkpoint=checkpoint)
+    else:
+        hits = index.search(request["question"], top_k, round_scores=False, checkpoint=checkpoint)
     return {
         "request_id": request["request_id"],
         "release_id": request["release_id"],
-        "retrieval_revision": f"bm25-v1-{index.analyzer}",
+        "retrieval_revision": revision,
         **analyze_text(
             request["question"],
             request.get("history", []),

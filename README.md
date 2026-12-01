@@ -96,6 +96,24 @@ The same 11 draft questions on the 2,183-article `core` corpus, with retrieval o
 
 Most competing hits come from other chapters of the Labor Code. Off-topic questions now match the related acts, such as the car question matching consumer-rights law and the custody question matching the Family Code. Results on the 29-article corpus therefore overstate retrieval quality.
 
+### Build and search a pinned evidence release
+
+`build-index` reads a v2 evidence release directory. It verifies the manifest, file hashes,
+row counts, provision text hashes and review flags before writing separate BM25 term counts
+for reviewed provisions and related texts. An omitted related corpus yields an empty index.
+The output manifest pins the input manifest digest, analyzer, BM25 revision and both index
+checksums. An identical build may reuse the output directory. A conflicting build fails.
+
+```bash
+uv run python -m huquqim_ml.cli build-index tests/fixtures/release "$OUT/index"
+uv run python -m huquqim_ml.cli search-index "$OUT/index" fixture-2026-01 reviewed "Fixture consumer act §1"
+uv run python -m huquqim_ml.cli search-index "$OUT/index" fixture-2026-01 related "Fixture housing act §7"
+```
+
+These fixture queries return `fixture-P1-v1` and `fixture-P3-v1`, respectively.
+Both rows contain synthetic text. The development corpus used by `search` and `evaluate`
+has a different manifest format.
+
 ### Analyze a question
 
 `analyze` accepts an `AnalyzeRequest` JSON file and returns BM25 candidates as provision IDs and scores. For a local corpus, set `release_id` to `dev-` followed by the full `corpus_manifest_sha256` from `search`. A request for another release fails with `RELEASE_UNAVAILABLE`.
@@ -120,7 +138,55 @@ Analyze classifies the question independently of retrieval using a development p
 
 Analyze also suggests facts from explicit statements in the current question. In `🙂 qisman to‘landi`, the original characters at offsets `[2, 8)` spell `qisman`, the evidence for `payment_status=partial`. A payment period needs its own evidence. The phrase baseline recognizes seller type, whether a defect was reported, payment status, and explicitly identified ISO dates and periods. It omits fields already supplied (including `null`) and conflicting values. These suggestions require user confirmation. Classification and extraction have synthetic regression coverage. Precision and recall on reviewed questions are unmeasured.
 
+### Run the private Analyze service
+
+From the repository root, use Python 3.12 or 3.13 and `uv`. Build the fixture index
+and start Uvicorn on loopback:
+
+```bash
+uv run --locked python -m huquqim_ml.cli build-index tests/fixtures/release /tmp/huquqim-fixture-index
+HUQUQIM_INDEX_DIR=/tmp/huquqim-fixture-index \
+HUQUQIM_RELEASE_ID=fixture-2026-01 \
+HUQUQIM_SERVICE_TOKEN=fixture-service-token \
+uv run --locked uvicorn huquqim_ml.serve:create_app_from_env --factory \
+  --host 127.0.0.1 --port 8081 --no-access-log
+```
+
+From a second terminal in the repository root, replay the shared purchase request:
+
+```bash
+uv run --locked python -c 'import json, pathlib; fixture = json.loads(pathlib.Path("tests/fixtures/analyze_examples.json").read_bytes()); print(json.dumps(fixture["ml_example"]["request"]))' |
+  curl -fsS http://127.0.0.1:8081/internal/v1/analyze \
+    -H 'Authorization: Bearer fixture-service-token' -H 'Content-Type: application/json' \
+    --data-binary @-
+```
+
+Expect HTTP 200, a `purchase` journey, the `fixture-2026-01` release, and an empty
+`candidates` array for that fixture. A credentialed `GET /readyz` lists the loaded
+release and retrieval revision. Use a service-specific secret outside this local fixture.
+
+Analyze loads the verified related-text index once and returns ranked provision IDs.
+Go selects rules and validates citations. A caller can send its remaining budget
+in milliseconds as `X-Request-Timeout-Ms`. The service caps the budget at 800 ms,
+accepts bodies up to 64 KiB, and admits four concurrent requests per process.
+It returns 409 for a release mismatch, 422 for invalid input, 413 for an oversized
+body, and 503 when busy or past the deadline.
+
 ### Generate contract
+
+`POST /internal/v1/generate` uses the same service token and release ID as Analyze.
+To enable it, set `HUQUQIM_MODEL_BASE_URL` to the model server's OpenAI-compatible
+base URL (including `/v1`), `HUQUQIM_MODEL` to its served model name, and
+`HUQUQIM_MODEL_REVISION` to the pinned weights revision. `HUQUQIM_MODEL_SERVER`
+defaults to `vllm`. Then use the Uvicorn command in the Analyze section.
+
+Go supplies the passages and verifies every returned citation. Responses include
+`model_revision` in the JSON and `X-Prompt-Version` in the headers. Empty evidence
+returns an abstention without a model call. Malformed model output also returns
+an abstention. The endpoint admits two concurrent requests per process, accepts
+bodies up to 1 MiB, and caps the end-to-end budget at 8 seconds. Go can pass a
+shorter budget with `X-Request-Timeout-Ms`. Capacity, timeout, and model connection
+errors return a 503 with a machine-readable error code.
 
 `src/huquqim_ml/contracts/generate.schema.json` holds `GenerateRequest`, `GenerateResponse` and the types they use, copied unchanged from the shared v2 wire definitions. `huquqim_ml.contracts.definition("generate", "GenerateRequest")` returns a schema for one definition. `huquqim_ml.generate.build_request` turns BM25 hits into a request whose passages carry the exact `source_text`, in rank order, at most eight. The cross-team fixture in `tests/fixtures/generate_example.json` is synthetic. 
 ### Citation check
@@ -164,6 +230,37 @@ The report gives journey and domain accuracy, precision and recall for each jour
 
 No reviewed cases exist yet.
 
+#### Freeze a benchmark
+
+Give each benchmark case a `benchmark` object with `family_id`, `split` (`dev` or
+`test`), `input_locale`, and `journey`. The existing `locale` sets the answer
+language. Use the same family ID for translations and paraphrases of the same
+situation. The freeze and evaluation commands reject families that cross splits.
+
+Use `evidence_groups` in place of `required_provisions` to label obligations that
+can each be supported by more than one approved provision. For example,
+`[["a", "b"], ["c"]]` requires either `a` or `b` and also `c`. A flat list of
+required provisions treats each ID as a separate obligation.
+
+```bash
+uv run --locked python -m huquqim_ml.cli freeze-benchmark "$CORPUS" cases.jsonl "$OUT/benchmark"
+uv run --locked python -m huquqim_ml.cli evaluate "$CORPUS" cases.jsonl "$OUT/dev-exact" \
+  --benchmark "$OUT/benchmark" --split dev --retrieval-only --analyzer exact
+```
+
+Change the analyzer and output directory to compare rankings on the same
+development cases. Run `--split test` after choosing the candidate. The manifest
+pins the case file and prepared corpus by SHA-256. The report records the actual
+analyzer and retrieval revision, the evaluator platform, and the serving hardware
+if supplied with `--hardware`. It reports coverage by input locale, answer locale,
+and journey, with an explicit zero count for empty slices. Model runs also
+distinguish unsafe answers, unnecessary abstentions, and model errors.
+
+`tests/fixtures/core_benchmark` contains seven synthetic, unreviewed cases and a
+manifest pinned to the retained `core` snapshot. Use its `cases.jsonl` and pass that
+directory to `--benchmark`. These runs exercise the harness. Promotion still
+requires an independent legal audit.
+
 #### Latency on the development Mac
 
 Measured on 30 November 2026 with Qwen3.5 9B in LM Studio. The ten draft cases ran first with prompt v2 and with a trial prompt v3 interleaved, then once each at top-k 5 and 3. A random tag at the start of each question stopped LM Studio from reusing cached passages:
@@ -180,7 +277,11 @@ LM Studio caches prompts it has already read. Rerunning the same cases therefore
 
 ### Running on a GPU server
 
-The development Mac cannot meet the 10-second latency gate. Latency and the full evaluation run on a GPU server with [vLLM](https://docs.vllm.ai/), using the same commands with `--server vllm`. Each preset switches off Qwen3.5's thinking step in the way its server expects:
+The lab run uses the frozen `core` benchmark and the pinned text-only BF16
+Qwen3.5 9B checkpoint. Start with an assigned Linux NVIDIA GPU with at least 24
+GiB of available VRAM and a compatible driver. Confirm the GPU and available
+memory before provisioning the model. [Qwen3.5 9B model card](https://huggingface.co/Qwen/Qwen3.5-9B)
+and [vLLM GPU installation](https://docs.vllm.ai/en/stable/getting_started/installation/gpu/).
 
 | `--server` | Extra request fields |
 | --- | --- |
@@ -188,33 +289,82 @@ The development Mac cannot meet the 10-second latency gate. Latency and the full
 | `vllm` | `chat_template_kwargs: {"enable_thinking": false}` |
 | `generic` | none |
 
-A person runs these steps on the server, not an agent. Send back the `report.json` and `cases.jsonl` from step 5, the `ask` output from step 4, and the model name and revision.
+1. Clone the repository and install the project in its own Python 3.12 environment.
+   The commit below is the benchmark baseline.
 
-1. **Install.** You need Linux, an NVIDIA GPU with at least 24 GB of memory for the 9B model in bfloat16, Python 3.12, and uv.
    ```bash
-   git clone https://github.com/cognivo-ai/arrakis.git && cd arrakis && make install
-   uv pip install vllm
+   git clone https://github.com/cognivo-ai/arrakis.git
+   cd arrakis
+   git checkout --detach 3cd9ba586605f95aa13829a3d0c726ab919f3c8e
+   uv sync --locked --python 3.12 --extra parquet --group dev
+   mkdir -p data/core data/lab-runs
    ```
-2. **Copy the corpus and verify it.** Corpora are not in Git.
-   ```bash
-   rsync -a <mac>:huquqim-ai-data/lexuz/core/sha256-6a8afa34…/ corpus/core/
-   uv run python -m huquqim_ml.cli verify corpus/core    # prints the manifest; an error means a bad copy
-   ```
-3. **Start vLLM** with the same Qwen3.5 9B model as in development, and record its exact revision. Prompts reach about 8,000 tokens and replies up to 2,048.
-   ```bash
-   uv run vllm serve <qwen3.5-9b model id> --port 8000 --max-model-len 16384
-   curl -s localhost:8000/v1/models    # lists the model once it is ready
-   ```
-4. **Run one question.** Expect `"invalid": null`, an `outcome`, and `seconds`. If `invalid` is `"invalid_json"`, the thinking step was not switched off, so check `--server vllm`.
-   ```bash
-   uv run python -m huquqim_ml.cli ask corpus/core "Ish haqi qancha muddatda to'lanadi?" \
-     --server vllm --base-url http://localhost:8000/v1 --model <qwen3.5-9b model id>
-   ```
-5. **Evaluate.** The output folder must not already exist.
-   ```bash
-   uv run python -m huquqim_ml.cli evaluate corpus/core cases.jsonl runs/core-vllm \
-     --server vllm --base-url http://localhost:8000/v1 --model <qwen3.5-9b model id>
-   ```
-   In `report.json`, check `invalid_replies` (should be 0), `first_token_seconds` (prompt reading), `latency_seconds.p95` against the 10-second gate, and `lineage.server`, which should be `"vllm"`.
 
-vLLM also caches prompt prefixes by default, so a repeated run of the same cases shows shorter first-token times than new questions would. Report the first run.
+2. Copy the retained `core` archive to the lab using the transfer method the TA
+   provides. The archive contains the four files from the prepared corpus root.
+   Place `core-6a8afa34.tar.gz` in `data/`. Extract and verify it, then run the
+   development split on CPU. Expect four cases, including three answerable cases
+   with full evidence at rank five. The run directory names below must be new.
+
+   ```bash
+   tar -xzf data/core-6a8afa34.tar.gz -C data/core
+   uv run --locked python -m huquqim_ml.cli verify data/core
+
+   BENCH=tests/fixtures/core_benchmark
+   uv run --locked python -m huquqim_ml.cli evaluate data/core "$BENCH/cases.jsonl" \
+     data/lab-runs/dev-cpu --benchmark "$BENCH" --split dev --retrieval-only --analyzer exact
+   ```
+
+3. Install vLLM in a separate environment so the project keeps its locked
+   dependencies. Record the GPU, driver, and installed vLLM version. The serving
+   command binds to loopback and disables prefix caching for this measurement.
+   The served model name includes the exact weights revision so the evaluator
+   records it. [vLLM serving options](https://docs.vllm.ai/en/stable/cli/serve/).
+
+   ```bash
+   nvidia-smi --query-gpu=name,memory.total,memory.free,driver_version --format=csv \
+     > data/lab-runs/gpu.csv
+   uv venv --python 3.12 data/vllm-venv
+   uv pip install --python data/vllm-venv/bin/python --torch-backend=auto 'vllm==0.34.0'
+   data/vllm-venv/bin/vllm --version > data/lab-runs/vllm-version.txt
+
+   MODEL=Qwen/Qwen3.5-9B
+   MODEL_REV=c202236235762e1c871ad0ccb60c8ee5ba337b9a
+   data/vllm-venv/bin/vllm serve "$MODEL" --revision "$MODEL_REV" \
+     --tokenizer-revision "$MODEL_REV" --served-model-name "$MODEL@$MODEL_REV" \
+     --host 127.0.0.1 --port 8000 --dtype bfloat16 --language-model-only \
+     --max-model-len 16384 --max-num-seqs 2 --disable-prefix-caching --reasoning-parser qwen3
+   ```
+
+4. From another terminal in the repository root, check the model is serving and
+   run one grounded question. Save the response. Look for `invalid: null` and
+   inspect the outcome and kept citations before running the benchmark.
+
+   ```bash
+   MODEL=Qwen/Qwen3.5-9B
+   MODEL_REV=c202236235762e1c871ad0ccb60c8ee5ba337b9a
+   BASE_URL=http://127.0.0.1:8000/v1
+   curl -fsS "$BASE_URL/models" > data/lab-runs/models.json
+   uv run --locked python -m huquqim_ml.cli ask data/core \
+     "Mehnat kodeksining 253-moddasida ish haqi toʻlash muddatlari qanday belgilangan?" \
+     --server vllm --base-url "$BASE_URL" --model "$MODEL@$MODEL_REV" \
+     --top-k 8 > data/lab-runs/ask.json
+   ```
+
+5. In the same terminal, run the frozen development split against vLLM. Replace
+   the hardware description with the assigned GPU and VRAM from the lab.
+
+   ```bash
+   BENCH=tests/fixtures/core_benchmark
+   GPU_DESCRIPTION='assigned GPU model and VRAM'
+   uv run --locked python -m huquqim_ml.cli evaluate data/core "$BENCH/cases.jsonl" \
+     data/lab-runs/dev-vllm --benchmark "$BENCH" --split dev --hardware "$GPU_DESCRIPTION" \
+     --server vllm --base-url "$BASE_URL" --model "$MODEL@$MODEL_REV" --analyzer exact --top-k 8
+   ```
+
+Return `gpu.csv`, `vllm-version.txt`, `models.json`, `ask.json`, and the
+`report.json` and `cases.jsonl` files from `dev-vllm`. Inspect the model revision,
+input digests, invalid replies, error counts, first-token latency, and model-call
+p95 in the report. The seven-case benchmark is synthetic and unreviewed. Use this
+run to confirm the model path and collect diagnostic timing. Measure Go-to-service
+latency and reviewed answer quality separately before applying launch gates.

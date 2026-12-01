@@ -6,11 +6,13 @@ python -m huquqim_ml.cli verify CORPUS
 python -m huquqim_ml.cli search CORPUS QUESTION [--top-k N]
 python -m huquqim_ml.cli analyze CORPUS REQUEST.json [--analyzer NAME]
 python -m huquqim_ml.cli ask CORPUS QUESTION [--base-url URL] [--model NAME]
+python -m huquqim_ml.cli freeze-benchmark CORPUS CASES OUTPUT
 python -m huquqim_ml.cli evaluate CORPUS CASES OUTPUT [--retrieval-only]
 """
 
 import argparse
 import json
+import platform
 import uuid
 from dataclasses import asdict
 from pathlib import Path
@@ -25,6 +27,7 @@ from huquqim_ml.corpus import (
     verify_corpus,
 )
 from huquqim_ml.evaluation import evaluate, load_cases, source_revision, write_report
+from huquqim_ml.evaluation.benchmark import freeze_benchmark, verify_benchmark
 from huquqim_ml.generate import (
     DEFAULT_SERVER,
     PROMPT_VERSION,
@@ -35,6 +38,7 @@ from huquqim_ml.generate import (
     read_provisions,
 )
 from huquqim_ml.retrieval import ANALYZERS, DEFAULT_ANALYZER, DEFAULT_TOP_K, Bm25Index
+from huquqim_ml.retrieval.release import build_indexes, load_index
 
 
 def main(argv: list[str] | None = None) -> None:
@@ -61,6 +65,18 @@ def main(argv: list[str] | None = None) -> None:
     search.add_argument("question")
     search.add_argument("--top-k", type=int, default=DEFAULT_TOP_K)
     search.add_argument("--analyzer", choices=ANALYZERS, default=DEFAULT_ANALYZER)
+
+    build = commands.add_parser("build-index", help="build both indexes from an evidence release")
+    build.add_argument("release", type=Path)
+    build.add_argument("output", type=Path)
+    build.add_argument("--analyzer", choices=ANALYZERS, default=DEFAULT_ANALYZER)
+
+    lookup = commands.add_parser("search-index", help="query a packaged release index")
+    lookup.add_argument("directory", type=Path)
+    lookup.add_argument("release_id")
+    lookup.add_argument("scope", choices=("reviewed", "related"))
+    lookup.add_argument("question")
+    lookup.add_argument("--top-k", type=int, default=10)
 
     analysis = commands.add_parser("analyze", help="retrieve candidates for an AnalyzeRequest")
     analysis.add_argument("corpus", type=Path)
@@ -90,6 +106,14 @@ def main(argv: list[str] | None = None) -> None:
     evaluation.add_argument("--model", default="qwen/qwen3.5-9b")
     evaluation.add_argument("--server", choices=sorted(SERVER_PRESETS), default=DEFAULT_SERVER)
     evaluation.add_argument("--timeout", type=float, default=180.0)
+    evaluation.add_argument("--benchmark", type=Path, help="frozen benchmark directory")
+    evaluation.add_argument("--split", choices=("dev", "test"))
+    evaluation.add_argument("--hardware", help="serving hardware description for benchmark lineage")
+
+    freeze = commands.add_parser("freeze-benchmark", help="pin case and corpus digests")
+    freeze.add_argument("corpus", type=Path)
+    freeze.add_argument("cases", type=Path)
+    freeze.add_argument("output", type=Path, help="new benchmark directory")
 
     args = parser.parse_args(argv)
     result: Any
@@ -101,6 +125,15 @@ def main(argv: list[str] | None = None) -> None:
             result = prepare_corpus(read_snapshot(args.corpus), args.output)
         elif args.command == "verify":
             result = verify_corpus(args.corpus)
+        elif args.command == "build-index":
+            result = build_indexes(args.release, args.output, args.analyzer)
+        elif args.command == "search-index":
+            packaged = load_index(args.directory, args.release_id, args.scope)
+            result = {
+                "release_id": packaged.release_id,
+                "retrieval_revision": packaged.revision,
+                "hits": [asdict(hit) for hit in packaged.search(args.question, args.top_k)],
+            }
         elif args.command == "analyze":
             request = json.loads(args.request.read_bytes())
             result = analyze(Bm25Index.from_corpus(args.corpus, args.analyzer), request)
@@ -108,6 +141,8 @@ def main(argv: list[str] | None = None) -> None:
             result = _ask(args)
         elif args.command == "evaluate":
             result = _evaluate(args)
+        elif args.command == "freeze-benchmark":
+            result = freeze_benchmark(args.corpus, args.cases, args.output)
         else:
             index = Bm25Index.from_corpus(args.corpus, args.analyzer)
             result = {
@@ -154,12 +189,35 @@ def _ask(args: argparse.Namespace) -> dict[str, Any]:
 
 def _evaluate(args: argparse.Namespace) -> dict[str, Any]:
     cases, cases_sha256 = load_cases(args.cases)
+    if (args.benchmark is None) != (args.split is None):
+        raise ValueError("--benchmark and --split must be specified together")
+    if args.benchmark is None and any("benchmark" in case for case in cases):
+        raise ValueError("benchmark cases require --benchmark and --split")
+    pinned_corpus = None
+    benchmark_lineage = None
+    if args.benchmark is not None:
+        pinned_corpus, benchmark_digest = verify_benchmark(args.benchmark, cases, cases_sha256)
+        cases = [case for case in cases if case["benchmark"]["split"] == args.split]
+        benchmark_lineage = {
+            "manifest_sha256": benchmark_digest,
+            "split": args.split,
+            "retrieval_revision": f"bm25-v1-{args.analyzer}",
+            "evaluator_platform": platform.platform(),
+            "serving_hardware": args.hardware,
+        }
     client = (
         None
         if args.retrieval_only
         else ChatClient(args.base_url, args.model, args.timeout, server=args.server)
     )
-    run = evaluate(args.corpus, cases, top_k=args.top_k, analyzer=args.analyzer, completer=client)
+    run = evaluate(
+        args.corpus,
+        cases,
+        top_k=args.top_k,
+        analyzer=args.analyzer,
+        completer=client,
+        expected_corpus_manifest_sha256=pinned_corpus,
+    )
     lineage = {
         "source": source_revision(Path(__file__).resolve().parent),
         "corpus_manifest_sha256": run.corpus_manifest_sha256,
@@ -170,7 +228,9 @@ def _evaluate(args: argparse.Namespace) -> dict[str, Any]:
         "server": None if client is None else client.server,
         "prompt_version": None if client is None else PROMPT_VERSION,
     }
-    report: dict[str, Any] = write_report(args.output, run, lineage)
+    if benchmark_lineage is not None:
+        lineage["benchmark"] = benchmark_lineage
+    report: dict[str, Any] = write_report(args.output, run, lineage, benchmark_split=args.split)
     return report
 
 
