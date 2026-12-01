@@ -2,6 +2,7 @@
 
 import errno
 import json
+import re
 from collections import Counter
 from collections.abc import Callable
 from dataclasses import dataclass
@@ -129,11 +130,23 @@ class ReleaseIndex:
         return self.ranker.search(question, top_k, round_scores=False, checkpoint=checkpoint)
 
 
-def load_index(directory: Path, release_id: str, scope: str) -> ReleaseIndex:
+def load_index(
+    directory: Path,
+    release_id: str,
+    scope: str,
+    *,
+    expected_manifest_sha256: str | None = None,
+) -> ReleaseIndex:
     """Load one scope after checking the selected release, revision, and artifact digest."""
     if scope not in _SCOPES.values():
         raise ValueError(f"unknown index scope: {scope}")
-    manifest = json.loads((directory / "manifest.json").read_bytes())
+    manifest_bytes = (directory / "manifest.json").read_bytes()
+    if expected_manifest_sha256 is not None:
+        if not re.fullmatch(r"[0-9a-f]{64}", expected_manifest_sha256):
+            raise ValueError("expected index manifest SHA-256 must be 64 lowercase hex digits")
+        if sha256_hex(manifest_bytes) != expected_manifest_sha256:
+            raise ValueError("index manifest checksum mismatch")
+    manifest = json.loads(manifest_bytes)
     if manifest["release_id"] != release_id:
         raise ValueError("RELEASE_UNAVAILABLE: index does not serve the requested release")
     config = manifest["configuration"]
