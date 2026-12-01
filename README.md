@@ -116,7 +116,7 @@ The output manifest pins the input manifest digest, analyzer, BM25 revision and 
 checksums. An identical build may reuse the output directory. A conflicting build fails.
 Build into a new directory to enable Cyrillic transliteration. Existing
 `release-bm25-v1` packages keep their original tokenization when loaded.
-Runtime responses for v2 packages report `release-bm25-v2-<analyzer>-query-v3`.
+Runtime responses for v2 packages report `release-bm25-v2-<analyzer>-query-v4`.
 The artifact still records `release-bm25-v2-<analyzer>` in its manifest.
 
 ```bash

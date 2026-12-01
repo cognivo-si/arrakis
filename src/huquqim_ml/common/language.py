@@ -17,6 +17,7 @@ class InputLanguage(TypedDict):
 
 
 UZBEK_CYRILLIC_MARKERS = frozenset("ўқғҳ")
+_RUSSIAN_CYRILLIC_MARKERS = frozenset("щы")
 _WORD = re.compile(r"[^\W\d_]+(?:'[^\W\d_]+)*")
 _UZBEK_LATIN_WORDS = frozenset(
     "adashdim bilmayman do'kon do'kondan ham hozir ikki ishlamay keyin oldim oylik "
@@ -65,27 +66,35 @@ _UZBEK_CYRILLIC_ENDINGS = (
 )
 _RUSSIAN_WORDS = frozenset(
     "выплатили зарплата зарплату зарплаты магазине купил купила ошибся ошиблась "
-    "остальное перестал работать только через ведомость деньги покупатель "
-    "продавец продавцу работодатель".split()
+    "остальное перестал работать только через".split()
 )
 _RUSSIAN_FUNCTION_WORDS = frozenset(
-    "а в во вы для до его её за и из к как мне мы на не но о он она от по пожалуйста "
-    "после при с уже что это я".split()
+    "а без был была были в во вы где для до его её если есть ещё за и из или к как когда "
+    "кто ли меня мне можно мы на нам нас не нет но о он она они от по пока после почему "
+    "при с сколько там тебе тебя уже что чтобы эта эти это этот я".split()
 )
 _RUSSIAN_ENDINGS = (
     "ого",
+    "его",
     "ему",
     "ыми",
     "ами",
+    "ть",
+    "ться",
     "ешь",
+    "ает",
+    "ают",
+    "ует",
+    "ите",
+    "ая",
+    "яя",
+    "ые",
     "ется",
     "ются",
     "лся",
     "лась",
     "лись",
     "ость",
-    "аться",
-    "яться",
     "ение",
     "ения",
     "тель",
@@ -125,7 +134,7 @@ def detect_input_language(text: str) -> InputLanguage:
             language = "uz"
     else:
         uzbek_marker = not UZBEK_CYRILLIC_MARKERS.isdisjoint(normalized)
-        russian_marker = "ы" in normalized
+        russian_marker = not _RUSSIAN_CYRILLIC_MARKERS.isdisjoint(normalized)
         uzbek = _word_evidence(words, _UZBEK_CYRILLIC_WORDS, _UZBEK_CYRILLIC_ENDINGS)
         russian = _word_evidence(words, _RUSSIAN_WORDS, _RUSSIAN_ENDINGS)
         uzbek += 3 * uzbek_marker
