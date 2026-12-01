@@ -96,6 +96,24 @@ The same 11 draft questions on the 2,183-article `core` corpus, with retrieval o
 
 Most competing hits come from other chapters of the Labor Code. Off-topic questions now match the related acts, such as the car question matching consumer-rights law and the custody question matching the Family Code. Results on the 29-article corpus therefore overstate retrieval quality.
 
+### Build and search a pinned evidence release
+
+`build-index` reads a v2 evidence release directory. It verifies the manifest, file hashes,
+row counts, provision text hashes and review flags before writing separate BM25 term counts
+for reviewed provisions and related texts. An omitted related corpus yields an empty index.
+The output manifest pins the input manifest digest, analyzer, BM25 revision and both index
+checksums. An identical build may reuse the output directory. A conflicting build fails.
+
+```bash
+uv run python -m huquqim_ml.cli build-index tests/fixtures/release "$OUT/index"
+uv run python -m huquqim_ml.cli search-index "$OUT/index" fixture-2026-01 reviewed "Fixture consumer act §1"
+uv run python -m huquqim_ml.cli search-index "$OUT/index" fixture-2026-01 related "Fixture housing act §7"
+```
+
+These fixture queries return `fixture-P1-v1` and `fixture-P3-v1`, respectively.
+Both rows contain synthetic text. The development corpus used by `search` and `evaluate`
+has a different manifest format.
+
 ### Analyze a question
 
 `analyze` accepts an `AnalyzeRequest` JSON file and returns BM25 candidates as provision IDs and scores. For a local corpus, set `release_id` to `dev-` followed by the full `corpus_manifest_sha256` from `search`. A request for another release fails with `RELEASE_UNAVAILABLE`.

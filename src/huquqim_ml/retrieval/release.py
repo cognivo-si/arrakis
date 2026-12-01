@@ -1,0 +1,146 @@
+"""Build and read write-once BM25 artifacts from a contract-v2 evidence release."""
+
+import errno
+import json
+from collections import Counter
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Any
+
+from jsonschema import Draft7Validator
+
+from huquqim_ml.common.io import json_line, json_lines, sha256_hex, write_new_directory
+from huquqim_ml.contracts import load_schema
+from huquqim_ml.retrieval.analyzers import DEFAULT_ANALYZER, term_function
+from huquqim_ml.retrieval.bm25 import K1, B, Bm25Index, Hit, tokenize
+
+_SCOPES = {"provisions.jsonl": "reviewed", "related_corpus.jsonl": "related"}
+_REQUIRED = {"provisions.jsonl", "rules.jsonl", "channels.jsonl"}
+_MANIFEST = Draft7Validator(load_schema("release_manifest"))
+_PROVISION = Draft7Validator(load_schema("provision"))
+
+
+def _validate(validator: Draft7Validator, record: object, location: str) -> None:
+    error = next(validator.iter_errors(record), None)
+    if error is not None:
+        raise ValueError(f"{location} {error.json_path}: {error.message}")
+
+
+def _configuration(analyzer: str) -> dict[str, Any]:
+    term_function(analyzer)
+    return {
+        "retrieval_revision": f"release-bm25-v1-{analyzer}",
+        "analyzer": analyzer,
+        "k1": K1,
+        "b": B,
+    }
+
+
+def build_indexes(release: Path, output: Path, analyzer: str = DEFAULT_ANALYZER) -> dict[str, Any]:
+    """Validate input bytes and package term counts separately for each evidence scope."""
+    config = _configuration(analyzer)
+    analyze_term = term_function(analyzer)
+    manifest_bytes = (release / "manifest.json").read_bytes()
+    manifest = json.loads(manifest_bytes)
+    _validate(_MANIFEST, manifest, "release manifest")
+    names = [entry["path"] for entry in manifest["files"]]
+    if len(names) != len(set(names)) or not _REQUIRED.issubset(names):
+        raise ValueError("missing or duplicate files in release manifest")
+
+    records: dict[str, dict[str, Any]] = {"reviewed": {}, "related": {}}
+    seen: set[str] = set()
+    for entry in manifest["files"]:
+        name = entry["path"]
+        content = (release / name).read_bytes()
+        if sha256_hex(content) != entry["sha256"]:
+            raise ValueError(f"release checksum mismatch: {name}")
+        lines = content.splitlines()
+        if len(lines) != entry["rows"]:
+            raise ValueError(f"row count mismatch: {name}")
+        scope = _SCOPES.get(name)
+        if scope is None:
+            continue  # Rules and channels are verified by hash; Go imports their contents.
+        for number, line in enumerate(lines, 1):
+            row = json.loads(line)
+            _validate(_PROVISION, row, f"{name} line {number}")
+            pid = row["provision_version_id"]
+            if pid in seen or row["reviewed"] != (scope == "reviewed"):
+                raise ValueError(f"duplicate or incorrectly scoped provision: {pid}")
+            if sha256_hex(row["source_text"].encode("utf-8")) != row["source_text_sha256"]:
+                raise ValueError(f"source text checksum mismatch: {pid}")
+            seen.add(pid)
+            text = " ".join(row[key] for key in ("act_title", "article_locator", "source_text"))
+            records[scope][pid] = {
+                "id": pid,
+                "locator": row["article_locator"],
+                "terms": Counter(analyze_term(token) for token in tokenize(text)),
+            }
+    files = {
+        f"{scope}.jsonl": json_lines(rows[pid] for pid in sorted(rows))
+        for scope, rows in records.items()
+    }
+    metadata = {
+        "release_id": manifest["release_id"],
+        "environment": manifest["environment"],
+        "release_manifest_sha256": sha256_hex(manifest_bytes),
+        "configuration": config,
+        "indexes": {
+            scope: {"rows": len(rows), "sha256": sha256_hex(files[f"{scope}.jsonl"])}
+            for scope, rows in records.items()
+        },
+    }
+    files["manifest.json"] = json_line(metadata)
+    try:
+        write_new_directory(output, files)
+    except OSError as error:
+        # Concurrent identical builds can both succeed. Never replace an existing bundle.
+        if error.errno not in (errno.EEXIST, errno.ENOTEMPTY) and not isinstance(
+            error, FileExistsError
+        ):
+            raise
+        if not output.is_dir() or output.is_symlink():
+            raise
+        if {p.name for p in output.iterdir()} != files.keys() or any(
+            not (output / name).is_file() or (output / name).read_bytes() != content
+            for name, content in files.items()
+        ):
+            raise FileExistsError(f"existing index differs: {output}") from None
+    return metadata
+
+
+@dataclass(frozen=True)
+class ReleaseIndex:
+    release_id: str
+    revision: str
+    ranker: Bm25Index | None
+
+    def search(self, question: str, top_k: int = 10) -> list[Hit]:
+        if not 1 <= top_k <= 20:
+            raise ValueError("top_k must be between 1 and 20")
+        return self.ranker.search(question, top_k, round_scores=False) if self.ranker else []
+
+
+def load_index(directory: Path, release_id: str, scope: str) -> ReleaseIndex:
+    """Load one scope after checking the selected release, revision, and artifact digest."""
+    if scope not in _SCOPES.values():
+        raise ValueError(f"unknown index scope: {scope}")
+    manifest = json.loads((directory / "manifest.json").read_bytes())
+    if manifest["release_id"] != release_id:
+        raise ValueError("RELEASE_UNAVAILABLE: index does not serve the requested release")
+    config = manifest["configuration"]
+    if config != _configuration(config["analyzer"]):
+        raise ValueError("unsupported BM25 index configuration")
+    content = (directory / f"{scope}.jsonl").read_bytes()
+    entry = manifest["indexes"][scope]
+    if sha256_hex(content) != entry["sha256"]:
+        raise ValueError(f"index checksum mismatch: {scope}")
+    terms: dict[str, Counter[str]] = {}
+    locators: dict[str, str] = {}
+    for line in content.splitlines():
+        row = json.loads(line)
+        terms[row["id"]] = Counter(row["terms"])
+        locators[row["id"]] = row["locator"]
+    if len(terms) != entry["rows"]:
+        raise ValueError(f"index row count mismatch: {scope}")
+    ranker = Bm25Index(terms, locators, analyzer=config["analyzer"]) if terms else None
+    return ReleaseIndex(release_id, config["retrieval_revision"], ranker)

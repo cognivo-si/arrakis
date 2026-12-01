@@ -35,6 +35,7 @@ from huquqim_ml.generate import (
     read_provisions,
 )
 from huquqim_ml.retrieval import ANALYZERS, DEFAULT_ANALYZER, DEFAULT_TOP_K, Bm25Index
+from huquqim_ml.retrieval.release import build_indexes, load_index
 
 
 def main(argv: list[str] | None = None) -> None:
@@ -61,6 +62,18 @@ def main(argv: list[str] | None = None) -> None:
     search.add_argument("question")
     search.add_argument("--top-k", type=int, default=DEFAULT_TOP_K)
     search.add_argument("--analyzer", choices=ANALYZERS, default=DEFAULT_ANALYZER)
+
+    build = commands.add_parser("build-index", help="build both indexes from an evidence release")
+    build.add_argument("release", type=Path)
+    build.add_argument("output", type=Path)
+    build.add_argument("--analyzer", choices=ANALYZERS, default=DEFAULT_ANALYZER)
+
+    lookup = commands.add_parser("search-index", help="query a packaged release index")
+    lookup.add_argument("directory", type=Path)
+    lookup.add_argument("release_id")
+    lookup.add_argument("scope", choices=("reviewed", "related"))
+    lookup.add_argument("question")
+    lookup.add_argument("--top-k", type=int, default=10)
 
     analysis = commands.add_parser("analyze", help="retrieve candidates for an AnalyzeRequest")
     analysis.add_argument("corpus", type=Path)
@@ -101,6 +114,15 @@ def main(argv: list[str] | None = None) -> None:
             result = prepare_corpus(read_snapshot(args.corpus), args.output)
         elif args.command == "verify":
             result = verify_corpus(args.corpus)
+        elif args.command == "build-index":
+            result = build_indexes(args.release, args.output, args.analyzer)
+        elif args.command == "search-index":
+            packaged = load_index(args.directory, args.release_id, args.scope)
+            result = {
+                "release_id": packaged.release_id,
+                "retrieval_revision": packaged.revision,
+                "hits": [asdict(hit) for hit in packaged.search(args.question, args.top_k)],
+            }
         elif args.command == "analyze":
             request = json.loads(args.request.read_bytes())
             result = analyze(Bm25Index.from_corpus(args.corpus, args.analyzer), request)
