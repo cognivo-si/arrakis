@@ -9,6 +9,7 @@ import json
 import math
 import re
 from collections import Counter
+from collections.abc import Mapping
 from dataclasses import dataclass
 from hashlib import sha256
 from pathlib import Path
@@ -41,19 +42,22 @@ class Hit:
 class Bm25Index:
     def __init__(
         self,
-        documents: dict[str, str],
+        documents: Mapping[str, str | Counter[str]],
         locators: dict[str, str] | None = None,
         corpus_manifest_sha256: str | None = None,
         analyzer: str = DEFAULT_ANALYZER,
     ) -> None:
-        """Index ``documents``, a mapping of provision ID to search text."""
+        """Index search text or restore previously analyzed term frequencies."""
         if not documents:
             raise ValueError("cannot index an empty corpus")
         self.corpus_manifest_sha256 = corpus_manifest_sha256
         self.analyzer = analyzer
         self._term = term_function(analyzer)
         self._locators = locators or {}
-        self._terms = {pid: Counter(self._analyze(text)) for pid, text in documents.items()}
+        self._terms = {
+            pid: Counter(self._analyze(value)) if isinstance(value, str) else value.copy()
+            for pid, value in documents.items()
+        }
         self._lengths = {pid: sum(terms.values()) for pid, terms in self._terms.items()}
         self._average_length = sum(self._lengths.values()) / len(self._lengths)
         frequency: Counter[str] = Counter()
@@ -87,6 +91,8 @@ class Bm25Index:
         if top_k < 1:
             raise ValueError("top_k must be at least 1")
         query_terms = [term for term in dict.fromkeys(self._analyze(query)) if term in self._idf]
+        if not query_terms:
+            return []
         scores: dict[str, float] = {}
         for pid, terms in self._terms.items():
             norm = K1 * (1 - B + B * self._lengths[pid] / self._average_length)
