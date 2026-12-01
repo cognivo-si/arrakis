@@ -1,4 +1,5 @@
 import json
+import warnings
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -8,6 +9,7 @@ import pytest
 from huquqim_ml.cli import main
 from huquqim_ml.corpus import prepare_corpus
 from huquqim_ml.evaluation import evaluate, load_cases, summarize, write_report
+from huquqim_ml.evaluation.cases import EvidenceArticleWarning
 from huquqim_ml.evaluation.report import _percentile
 from huquqim_ml.evaluation.run import CaseResult
 from huquqim_ml.generate import Completion
@@ -96,6 +98,43 @@ def test_loads_cases_in_order_and_hashes_the_file(tmp_path: Path) -> None:
 
     assert [c["id"] for c in cases] == ["a"]
     assert len(digest) == 64
+
+
+@pytest.mark.parametrize(
+    "question",
+    [
+        "153-moddasida nima deyilgan?",
+        "153‑моддасида нима дейилган?",
+        "Что сказано в статьях 41 и 153?",
+        "Что говорит ст. 153?",
+    ],
+)
+def test_warns_when_question_cites_its_evidence(question: str, tmp_path: Path) -> None:
+    path = write_cases(tmp_path / "cases.jsonl", case("explicit", question, "answer", WAGE))
+    with pytest.warns(EvidenceArticleWarning, match=r"cases.jsonl line 1.*explicit.*153"):
+        cases, _ = load_cases(path)
+    assert cases[0]["question"] == question
+
+
+def test_warns_for_an_alternative_evidence_article(tmp_path: Path) -> None:
+    amended = "lexuz:-6257288:uz_latn:0:153.1"
+    row = case("alternatives", "153¹-modda nimani anglatadi?", "answer")
+    del row["required_provisions"]
+    row["evidence_groups"] = [[WAGE, amended]]
+    path = write_cases(tmp_path / "groups.jsonl", row)
+    with pytest.warns(EvidenceArticleWarning, match=r"alternatives.*153\.1"):
+        load_cases(path)
+
+
+@pytest.mark.parametrize(
+    "question",
+    ["153 kun bo‘ldi", "1153-modda", "153¹-modda", "Статья 153.1", "154-modda"],
+)
+def test_ignores_bare_numbers_and_other_articles(question: str, tmp_path: Path) -> None:
+    path = write_cases(tmp_path / "cases.jsonl", case("indirect", question, "answer", WAGE))
+    with warnings.catch_warnings():
+        warnings.simplefilter("error", EvidenceArticleWarning)
+        load_cases(path)
 
 
 @pytest.mark.parametrize(

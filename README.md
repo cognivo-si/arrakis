@@ -256,10 +256,15 @@ if supplied with `--hardware`. It reports coverage by input locale, answer local
 and journey, with an explicit zero count for empty slices. Model runs also
 distinguish unsafe answers, unnecessary abstentions, and model errors.
 
-`tests/fixtures/core_benchmark` contains seven synthetic, unreviewed cases and a
-manifest pinned to the retained `core` snapshot. Use its `cases.jsonl` and pass that
-directory to `--benchmark`. These runs exercise the harness. Promotion still
-requires an independent legal audit.
+`tests/fixtures/core_benchmark` is a seven-case synthetic regression fixture
+pinned to the retained `core` snapshot. Use its `cases.jsonl` and pass that directory
+to `--benchmark`. The answers and evidence labels still need legal review. Use a
+reviewed set of natural questions to estimate retrieval quality.
+
+Write questions as a person would ask them. The loader warns when a question
+explicitly names an article number from its LexUZ evidence labels. It checks
+common article references in Uzbek Latin, Uzbek Cyrillic, and Russian. Warnings
+keep older case files loadable and identify rows to review before freezing.
 
 #### Latency on the development Mac
 
@@ -290,21 +295,22 @@ and [vLLM GPU installation](https://docs.vllm.ai/en/stable/getting_started/insta
 | `generic` | none |
 
 1. Clone the repository and install the project in its own Python 3.12 environment.
-   The commit below is the benchmark baseline.
+   Record the exact revision of the clean `main` checkout for repeat runs.
 
    ```bash
    git clone https://github.com/cognivo-ai/arrakis.git
    cd arrakis
-   git checkout --detach 3cd9ba586605f95aa13829a3d0c726ab919f3c8e
    uv sync --locked --python 3.12 --extra parquet --group dev
    mkdir -p data/core data/lab-runs
+   git rev-parse HEAD > data/lab-runs/project-revision.txt
    ```
 
 2. Copy the retained `core` archive to the lab using the transfer method the TA
    provides. The archive contains the four files from the prepared corpus root.
    Place `core-6a8afa34.tar.gz` in `data/`. Extract and verify it, then run the
-   development split on CPU. Expect four cases, including three answerable cases
-   with full evidence at rank five. The run directory names below must be new.
+   development split on CPU. Expect a report with four synthetic cases, including
+   three answerable cases. Record how many return full evidence at rank five.
+   The run directory names below must be new.
 
    ```bash
    tar -xzf data/core-6a8afa34.tar.gz -C data/core
@@ -346,7 +352,7 @@ and [vLLM GPU installation](https://docs.vllm.ai/en/stable/getting_started/insta
    BASE_URL=http://127.0.0.1:8000/v1
    curl -fsS "$BASE_URL/models" > data/lab-runs/models.json
    uv run --locked python -m huquqim_ml.cli ask data/core \
-     "Mehnat kodeksining 253-moddasida ish haqi toʻlash muddatlari qanday belgilangan?" \
+     "Ish beruvchim maoshni vaqtida bermayapti. Ish haqini qachon to‘lashlari kerak?" \
      --server vllm --base-url "$BASE_URL" --model "$MODEL@$MODEL_REV" \
      --top-k 8 > data/lab-runs/ask.json
    ```
@@ -362,7 +368,7 @@ and [vLLM GPU installation](https://docs.vllm.ai/en/stable/getting_started/insta
      --server vllm --base-url "$BASE_URL" --model "$MODEL@$MODEL_REV" --analyzer exact --top-k 8
    ```
 
-Return `gpu.csv`, `vllm-version.txt`, `models.json`, `ask.json`, and the
+Return `project-revision.txt`, `gpu.csv`, `vllm-version.txt`, `models.json`, `ask.json`, and the
 `report.json` and `cases.jsonl` files from `dev-vllm`. Inspect the model revision,
 input digests, invalid replies, error counts, first-token latency, and model-call
 p95 in the report. The seven-case benchmark is synthetic and unreviewed. Use this
