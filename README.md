@@ -37,6 +37,7 @@ A corpus spec names the documents to capture, each either the whole main act or 
 | --- | --- | --- |
 | `wages` | Labor Code chapter 15 (wages) | 29 |
 | `core` | Labor Code, Civil Code parts one and two, Family Code, Housing Code, Law on the Protection of Consumer Rights, all in Uzbek Latin | 2,183 |
+| `core_ru` | Russian LexUZ counterparts of the six `core` acts | 2,182 |
 
 Capture a spec from the Parquet export and the crawler's raw pages (`<raw>/<last three digits>/<id>.html.gz`), then rebuild it from its own snapshot to confirm that the output is reproducible:
 
@@ -49,6 +50,8 @@ uv run python -m huquqim_ml.cli rebuild "$OUT/core" "$OUT/core-rebuilt"
 diff -rq "$OUT/core" "$OUT/core-rebuilt"   # no output: byte-identical
 uv run python -m huquqim_ml.cli verify "$OUT/core"
 ```
+
+For offline Russian retrieval, use `--corpus core_ru`, write to `$OUT/core_ru`, and pass that directory to `search` or `analyze`. Russian provisions carry their own LexUZ IDs and original Russian text. The November export lacks the Russian locator for Labor Code Article 8¹. The frozen `core` regression fixture uses Uzbek Latin evidence IDs and stays pinned to `core`.
 
 Snapshots are version 2, with one entry per document. Version 1 snapshots, which held one chapter of one document, still rebuild byte for byte. The retained wage corpus `sha256-82fdc692…` is a version 1 snapshot.
 
