@@ -56,7 +56,7 @@ def analyze(
     else:
         manifest = index.corpus_manifest_sha256
         release_id = None if manifest is None else f"dev-{manifest}"
-        revision = f"bm25-v1-{index.analyzer}"
+        revision = index.revision
     if request["release_id"] != release_id:
         raise ReleaseUnavailable("RELEASE_UNAVAILABLE: index does not serve the requested release")
 

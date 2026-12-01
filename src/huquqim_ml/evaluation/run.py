@@ -83,7 +83,9 @@ def evaluate(
 
     results = []
     for case in cases:
-        hits = index.search(case["question"], top_k)
+        benchmark_label = case.get("benchmark")
+        input_locale = benchmark_label["input_locale"] if benchmark_label is not None else None
+        hits = index.search(case["question"], top_k, input_locale=input_locale)
         retrieved = [hit.provision_version_id for hit in hits]
         groups = evidence_groups(case)
         covered_at = {
@@ -109,8 +111,8 @@ def evaluate(
             covered_at=covered_at,
             analysis=analysis,
             evidence_groups=case.get("evidence_groups"),
-            benchmark=case.get("benchmark"),
-            answer_locale=case["locale"] if "benchmark" in case else None,
+            benchmark=benchmark_label,
+            answer_locale=case["locale"] if benchmark_label is not None else None,
         )
         if completer is None:
             results.append(base)

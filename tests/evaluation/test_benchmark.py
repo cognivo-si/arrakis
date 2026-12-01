@@ -100,8 +100,8 @@ def test_frozen_benchmark_keeps_cases_fixed_across_retrieval_runs(
     assert exact["benchmark"]["recommendation"]["decision"] == "hold"
     for key in ("cases_sha256", "corpus_manifest_sha256"):
         assert exact["lineage"][key] == alternate["lineage"][key]
-    assert exact["lineage"]["benchmark"]["retrieval_revision"] == "bm25-v1-exact"
-    assert alternate["lineage"]["benchmark"]["retrieval_revision"] == "bm25-v1-prefix5"
+    assert exact["lineage"]["benchmark"]["retrieval_revision"] == "bm25-v2-exact"
+    assert alternate["lineage"]["benchmark"]["retrieval_revision"] == "bm25-v2-prefix5"
 
     other_corpus = tmp_path / "other-corpus"
     prepare_corpus(snapshot(), other_corpus)

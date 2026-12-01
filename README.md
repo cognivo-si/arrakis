@@ -73,7 +73,13 @@ Each document's `retrieved_at` comes from its raw page's modification time, beca
 uv run python -m huquqim_ml.cli search "$CORPUS" "Eng kam ish haqi" --top-k 8
 ```
 
-Questions use the same normalization as `search.jsonl`, so apostrophe variants (oʻ, o‘, o’, o`) match. There is no score threshold, so an unrelated question can still return weak hits.
+Search normalizes apostrophe variants (oʻ, o‘, o’, o`). There is no score threshold, so an unrelated question can still return weak hits.
+
+BM25 v2 converts Uzbek Cyrillic to Latin for search. It uses the labeled input
+language in frozen evaluations. For requests without a label, letters such as ў,
+қ, ғ, and ҳ trigger transliteration. BM25 retries the original tokens when the
+converted query has no matching terms. The retained corpus snapshots and
+quoted `source_text` retain their original bytes. [Uzbek Cyrillic correspondence table](https://assets.publishing.service.gov.uk/media/636cda6dd3bf7f16466f478f/TABLE_OF_CORRESPONDENCES_FOR_UZBEK_2022_final.pdf)
 
 `--analyzer` (on `search`, `ask` and `evaluate`) chooses how words become index terms. It applies to documents and questions alike and is recorded in evaluation lineage:
 
@@ -103,6 +109,8 @@ row counts, provision text hashes and review flags before writing separate BM25 
 for reviewed provisions and related texts. An omitted related corpus yields an empty index.
 The output manifest pins the input manifest digest, analyzer, BM25 revision and both index
 checksums. An identical build may reuse the output directory. A conflicting build fails.
+Build into a new directory to enable Cyrillic transliteration. Existing
+`release-bm25-v1` packages keep their original tokenization when loaded.
 
 ```bash
 uv run python -m huquqim_ml.cli build-index tests/fixtures/release "$OUT/index"
