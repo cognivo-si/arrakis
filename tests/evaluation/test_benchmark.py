@@ -1,4 +1,5 @@
 import json
+import warnings
 from pathlib import Path
 from typing import Any
 
@@ -7,7 +8,9 @@ import pytest
 from huquqim_ml.cli import main
 from huquqim_ml.common.io import json_lines
 from huquqim_ml.corpus import prepare_corpus
-from huquqim_ml.evaluation import CaseResult, EvaluationRun, write_report
+from huquqim_ml.evaluation import CaseResult, EvaluationRun, load_cases, write_report
+from huquqim_ml.evaluation.benchmark import verify_benchmark
+from huquqim_ml.evaluation.cases import EvidenceArticleWarning
 from tests.factories import article, snapshot
 
 WAGE = "lexuz:-6257288:uz_latn:0:153"
@@ -134,6 +137,15 @@ def test_freeze_rejects_a_family_in_both_splits(
         main(["freeze-benchmark", str(corpus), str(path), str(output)])
     assert "appears in both dev and test" in capsys.readouterr().err
     assert not output.exists()
+
+
+def test_core_fixture_matches_its_manifest_and_does_not_cite_evidence() -> None:
+    fixture = Path(__file__).parents[1] / "fixtures" / "core_benchmark"
+    with warnings.catch_warnings():
+        warnings.simplefilter("error", EvidenceArticleWarning)
+        cases, digest = load_cases(fixture / "cases.jsonl")
+    verify_benchmark(fixture, cases, digest)
+    assert all(case["reviewed_by"] is None for case in cases)
 
 
 def test_report_counts_unsafe_answers_and_unnecessary_abstentions(tmp_path: Path) -> None:
