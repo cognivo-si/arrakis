@@ -34,7 +34,7 @@ _TOKEN = re.compile(r"[^\W_]+(?:'[^\W_]+)*")
 
 def runtime_retrieval_revision(index_revision: str, version: int = BM25_VERSION) -> str:
     """Include query behavior in reports without changing the artifact identity."""
-    return f"{index_revision}-query-v2" if version >= 2 else index_revision
+    return f"{index_revision}-query-v3" if version >= 2 else index_revision
 
 
 def tokenize(text: str, *, transliterate: bool = False) -> list[str]:
@@ -126,7 +126,10 @@ class Bm25Index:
         checkpoint: Callable[[], None] | None = None,
         input_locale: str | None = None,
     ) -> list[Hit]:
-        """Rank by full precision. By default display scores rounded to six decimal places."""
+        """Rank by full precision and retry original tokens when transliteration finds no matches.
+
+        By default display scores rounded to six decimal places.
+        """
         if top_k < 1:
             raise ValueError("top_k must be at least 1")
         transliterate = self._transliterate and use_uzbek_transliteration(query, input_locale)
