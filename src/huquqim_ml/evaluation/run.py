@@ -5,6 +5,8 @@ from collections.abc import Sequence
 from dataclasses import dataclass, field, replace
 from pathlib import Path
 
+from huquqim_ml.analyze.service import analyze_text
+from huquqim_ml.evaluation.analysis import AnalysisResult
 from huquqim_ml.evaluation.cases import EvalCase
 from huquqim_ml.generate import Completer, build_request, generate, read_provisions
 from huquqim_ml.retrieval import DEFAULT_ANALYZER, DEFAULT_TOP_K, Bm25Index
@@ -37,6 +39,7 @@ class CaseResult:
     prompt_tokens: int | None = None
     completion_tokens: int | None = None
     error: str | None = None
+    analysis: AnalysisResult | None = None
 
 
 @dataclass(frozen=True)
@@ -56,8 +59,8 @@ def evaluate(
 ) -> EvaluationRun:
     """Score every case against the corpus.
 
-    Without a ``completer`` only retrieval is scored. A case whose question matches
-    no provision is ``limited`` without a model call, as in the ``ask`` command.
+    Without a ``completer``, score retrieval and any labeled Analyze outputs.
+    With a model, a case with no matching provision is ``limited`` without calling it.
     One untimed warm-up call comes first, so a cold model does not inflate the
     first case; its duration is reported separately.
     """
@@ -81,6 +84,15 @@ def evaluate(
             for k in COVERAGE_AT
             if k <= top_k
         }
+        analysis = None
+        if "analysis" in case:
+            labels = case["analysis"]
+            predicted = analyze_text(
+                case["question"],
+                labels.get("history", []),
+                {f["field"] for f in labels.get("facts", [])},
+            )
+            analysis = AnalysisResult(labels["expected"], predicted)
         base = CaseResult(
             id=case["id"],
             expected_outcome=case["expected_outcome"],
@@ -88,6 +100,7 @@ def evaluate(
             required_provisions=list(required),
             retrieved=retrieved,
             covered_at=covered_at,
+            analysis=analysis,
         )
         if completer is None:
             results.append(base)

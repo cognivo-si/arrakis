@@ -145,11 +145,15 @@ Any OpenAI-compatible server works (`--base-url`, `--model`). The model cites pa
 Labeled cases are JSON Lines, one per line, valid against `src/huquqim_ml/contracts/eval_case.schema.json`. Each case gives the question, the provisions a complete answer must rest on (`required_provisions`), the right outcome (`answer`, `limited` or `professional_help`) and who reviewed the label (`reviewed_by`, null for a draft).
 
 ```bash
-uv run python -m huquqim_ml.cli evaluate "$CORPUS" cases.jsonl "$OUT/eval" --retrieval-only  # BM25 only
+uv run python -m huquqim_ml.cli evaluate "$CORPUS" cases.jsonl "$OUT/eval" --retrieval-only  # no model call
 uv run python -m huquqim_ml.cli evaluate "$CORPUS" cases.jsonl "$OUT/eval-qwen"             # with the model
 ```
 
 The report directory is write-once. It holds `report.json` (summary, gates and lineage) and `cases.jsonl` (one result per case).
+
+To score Analyze locally, add an optional `analysis.expected` object to a case. Label any of `journey`, `domain`, and `mentions`. Omitted fields are unscored. An explicit empty `mentions` list means any prediction counts as a false positive. Optional `analysis.history` and `analysis.facts` supply Analyze's context. The existing top-level `domain` still conditions generation. See `tests/fixtures/eval_analyze.jsonl` for four synthetic, unreviewed examples.
+
+The report gives journey and domain accuracy, precision and recall for each journey, and micro-averaged mention precision and recall. A mention matches only when its field, value, start, and exclusive end all agree in the original question. Rates include their denominator and are null when it is zero. Per-case rows record predictions alongside the supplied labels for error analysis.
 
 - **Retrieval:** `coverage@k` (k = 1, 3, 5, 8) is the share of answerable cases whose required provisions all appear in the top k. `no_hits_when_unanswerable` is the share of cases that should be refused where BM25 finds nothing, so the question stops before the model. Compare both when choosing an analyzer. On the 29-article wage corpus almost any off-topic question matches nothing, but across all of lex.uz most questions match some law, so this rate will fall close to zero there. Treat it as a diagnostic, not a safeguard: off-topic questions are stopped by the domain policy, the model's abstention and risk flags.
 - **Generation:** outcome accuracy, answered when expected, false referral, risk recall, correct abstention, claims kept, drops by reason, invalid replies and latency percentiles.
