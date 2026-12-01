@@ -62,7 +62,21 @@ CORE = CorpusSpec(
     ),
 )
 
-CORPUS_SPECS = {spec.name: spec for spec in (WAGES, CORE)}
+# LexUZ language-switcher counterparts of the CORE acts have their own document IDs.
+CORE_RU = CorpusSpec(
+    name="core_ru",
+    language="ru",
+    documents=(
+        DocumentScope(6257291),  # Labor Code
+        DocumentScope(111181),  # Civil Code, part one
+        DocumentScope(180550),  # Civil Code, part two
+        DocumentScope(104723),  # Family Code
+        DocumentScope(106134),  # Housing Code
+        DocumentScope(14643),  # Law on the Protection of Consumer Rights
+    ),
+)
+
+CORPUS_SPECS = {spec.name: spec for spec in (WAGES, CORE, CORE_RU)}
 
 
 class ProvisionRow(TypedDict):

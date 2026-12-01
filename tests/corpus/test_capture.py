@@ -86,9 +86,19 @@ def test_capture_rejects_a_document_missing_from_the_export(tmp_path: Path) -> N
 
 
 def test_specs_are_registered_and_need_distinct_documents() -> None:
-    assert CORPUS_SPECS == {"wages": WAGES, "core": CORE}
+    assert set(CORPUS_SPECS) == {"wages", "core", "core_ru"}
+    assert CORPUS_SPECS["wages"] == WAGES
+    assert CORPUS_SPECS["core"] == CORE
     assert len(CORE.documents) == 6
     with pytest.raises(ValueError, match="distinct documents"):
         CorpusSpec("twice", "uz_latn", (DocumentScope(1), DocumentScope(1)))
     with pytest.raises(ValueError, match="distinct documents"):
         CorpusSpec("empty", "uz_latn", ())
+
+
+def test_core_ru_selects_russian_main_acts() -> None:
+    spec = CORPUS_SPECS["core_ru"]
+    assert spec.language == "ru"
+    assert spec.documents == tuple(
+        DocumentScope(doc_id) for doc_id in (6257291, 111181, 180550, 104723, 106134, 14643)
+    )

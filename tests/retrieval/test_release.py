@@ -26,13 +26,14 @@ def test_fresh_process_reloads_each_index(tmp_path: Path) -> None:
     assert cli("build-index", FIXTURE, first) == manifest
     for path in first.iterdir():
         assert path.read_bytes() == (second / path.name).read_bytes()
+    digest = sha256_hex((first / "manifest.json").read_bytes())
     for scope, query, expected in [
         ("reviewed", "Fixture consumer act §1", ["fixture-P1-v1"]),
         ("reviewed", "ijarachi", []),
         ("related", "Fixture housing act §7", ["fixture-P3-v1"]),
         ("related", "unmatchedword", []),
     ]:
-        result = cli("search-index", first, RELEASE, scope, query)
+        result = cli("search-index", first, RELEASE, scope, query, "--manifest-sha256", digest)
         assert [hit["provision_version_id"] for hit in result["hits"]] == expected
         assert result["release_id"] == RELEASE
 
@@ -51,6 +52,31 @@ def test_rejects_corruption_and_wrong_release(tmp_path: Path) -> None:
     with pytest.raises(ValueError, match="checksum"):
         build_indexes(release, tmp_path / "bad")
     assert not (tmp_path / "bad").exists()
+
+
+def test_manifest_pin_rejects_consistent_but_different_index(tmp_path: Path) -> None:
+    output = tmp_path / "index"
+    build_indexes(FIXTURE, output)
+    manifest_path = output / "manifest.json"
+    digest = sha256_hex(manifest_path.read_bytes())
+    assert load_index(output, RELEASE, "related", expected_manifest_sha256=digest).search(
+        "Fixture housing act §7"
+    )
+
+    index_path = output / "related.jsonl"
+    row = json.loads(index_path.read_bytes())
+    row["terms"] = {"replacement": 1}
+    index_path.write_bytes(json_line(row))
+    manifest = json.loads(manifest_path.read_bytes())
+    manifest["indexes"]["related"]["sha256"] = sha256_hex(index_path.read_bytes())
+    manifest_path.write_bytes(json_line(manifest))
+
+    # A matching release ID and internally consistent checksums do not identify the original.
+    assert load_index(output, RELEASE, "related").search("replacement")
+    with pytest.raises(ValueError, match="index manifest checksum mismatch"):
+        load_index(output, RELEASE, "related", expected_manifest_sha256=digest)
+    with pytest.raises(ValueError, match="expected index manifest SHA-256"):
+        load_index(output, RELEASE, "related", expected_manifest_sha256="")
 
 
 def test_optional_related_file_and_conflicting_rebuild(tmp_path: Path) -> None:

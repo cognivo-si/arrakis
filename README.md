@@ -37,6 +37,7 @@ A corpus spec names the documents to capture, each either the whole main act or 
 | --- | --- | --- |
 | `wages` | Labor Code chapter 15 (wages) | 29 |
 | `core` | Labor Code, Civil Code parts one and two, Family Code, Housing Code, Law on the Protection of Consumer Rights, all in Uzbek Latin | 2,183 |
+| `core_ru` | Russian LexUZ counterparts of the six `core` acts | 2,182 |
 
 Capture a spec from the Parquet export and the crawler's raw pages (`<raw>/<last three digits>/<id>.html.gz`), then rebuild it from its own snapshot to confirm that the output is reproducible:
 
@@ -49,6 +50,8 @@ uv run python -m huquqim_ml.cli rebuild "$OUT/core" "$OUT/core-rebuilt"
 diff -rq "$OUT/core" "$OUT/core-rebuilt"   # no output: byte-identical
 uv run python -m huquqim_ml.cli verify "$OUT/core"
 ```
+
+For offline Russian retrieval, use `--corpus core_ru`, write to `$OUT/core_ru`, and pass that directory to `search` or `analyze`. Russian provisions carry their own LexUZ IDs and original Russian text. The November export lacks the Russian locator for Labor Code Article 8¹. The frozen `core` regression fixture uses Uzbek Latin evidence IDs and stays pinned to `core`.
 
 Snapshots are version 2, with one entry per document. Version 1 snapshots, which held one chapter of one document, still rebuild byte for byte. The retained wage corpus `sha256-82fdc692…` is a version 1 snapshot.
 
@@ -122,6 +125,18 @@ These fixture queries return `fixture-P1-v1` and `fixture-P3-v1`, respectively.
 Both rows contain synthetic text. The development corpus used by `search` and `evaluate`
 has a different manifest format.
 
+To pin an index artifact, record the SHA-256 of its `manifest.json` at the
+trusted build step. Pass that saved digest to `search-index --manifest-sha256`
+for an offline check or set `HUQUQIM_INDEX_MANIFEST_SHA256` for the private
+service. The service checks the pin before advertising readiness. Keep the
+previous index directory, release ID, and digest together so they can be
+restored as a unit. The fixture drill exercises startup rejection and restores
+the previous readiness and Analyze responses:
+
+```bash
+uv run --locked pytest tests/analyze/test_index_rollback.py
+```
+
 ### Analyze a question
 
 `analyze` accepts an `AnalyzeRequest` JSON file and returns BM25 candidates as provision IDs and scores. For a local corpus, set `release_id` to `dev-` followed by the full `corpus_manifest_sha256` from `search`. A request for another release fails with `RELEASE_UNAVAILABLE`.
@@ -179,6 +194,15 @@ in milliseconds as `X-Request-Timeout-Ms`. The service caps the budget at 800 ms
 accepts bodies up to 64 KiB, and admits four concurrent requests per process.
 It returns 409 for a release mismatch, 422 for invalid input, 413 for an oversized
 body, and 503 when busy or past the deadline.
+
+Analyze and Generate emit one `ml_request_completed` JSON message per handled
+request through Uvicorn's application logger. The event records status, error
+code, elapsed milliseconds, and the configured release. Analyze adds candidate
+count and retrieval revision. Generate adds the configured model and prompt
+revisions, returned claim count, and abstention. Go can match the response's
+`X-ML-Request-Id` header to the log's service-generated `correlation_id`.
+The event excludes question text, facts, passages, claims, caller request IDs,
+and credentials. Go owns citation verification and the final decision record.
 
 ### Generate contract
 

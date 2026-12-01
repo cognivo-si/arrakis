@@ -1,5 +1,6 @@
 import asyncio
 import json
+import logging
 import time
 from collections.abc import Callable, MutableMapping
 from pathlib import Path
@@ -85,7 +86,9 @@ def test_serves_contract_and_reports_loaded_release(
     index: ReleaseIndex,
     request_fixture: dict[str, Any],
     monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
 ) -> None:
+    caplog.set_level(logging.INFO, logger="uvicorn.error")
     monkeypatch.setenv("HUQUQIM_INDEX_DIR", str(index_directory))
     monkeypatch.setenv("HUQUQIM_RELEASE_ID", RELEASE)
     monkeypatch.setenv("HUQUQIM_SERVICE_TOKEN", TOKEN)
@@ -101,7 +104,12 @@ def test_serves_contract_and_reports_loaded_release(
         assert body["mentions"] == body["candidates"] == []
 
         question = "🙂 qisman to‘landi. Fixture housing act §7"
-        payload = request_fixture | {"question": question, "facts": [], "locale": "ru"}
+        payload = request_fixture | {
+            "request_id": "sensitive-request-marker",
+            "question": question,
+            "facts": [],
+            "locale": "ru",
+        }
         code, body = await exchange(app, json.dumps(payload).encode())
         assert code == 200
         (mention,) = body["mentions"]
@@ -115,6 +123,18 @@ def test_serves_contract_and_reports_loaded_release(
         )
 
     asyncio.run(run())
+
+    events = [
+        json.loads(record.getMessage())
+        for record in caplog.records
+        if record.name == "uvicorn.error.huquqim_ml"
+    ]
+    assert [event["candidate_count"] for event in events] == [0, 1]
+    assert all(event["status"] == 200 and event["operation"] == "analyze" for event in events)
+    assert all(event["duration_ms"] >= 0 and event["release_id"] == RELEASE for event in events)
+    assert len({event["correlation_id"] for event in events}) == 2
+    for marker in ("sensitive-request-marker", "qisman", "fixture-P3-v1", TOKEN):
+        assert marker not in caplog.text
 
 
 def test_rejects_invalid_requests_without_echoing_question(
@@ -144,8 +164,12 @@ def test_rejects_invalid_requests_without_echoing_question(
 
 
 def test_cancellation_releases_capacity(
-    index: ReleaseIndex, request_fixture: dict[str, Any], monkeypatch: pytest.MonkeyPatch
+    index: ReleaseIndex,
+    request_fixture: dict[str, Any],
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
 ) -> None:
+    caplog.set_level(logging.INFO, logger="uvicorn.error")
     monkeypatch.setattr(serve, "MAX_CONCURRENT_ANALYSES", 1)
     app = serve.create_app(index, TOKEN)
     raw = json.dumps(request_fixture).encode()
@@ -185,3 +209,37 @@ def test_cancellation_releases_capacity(
         assert (await exchange(app, raw))[0] == 200
 
     asyncio.run(run())
+
+    events = [
+        json.loads(record.getMessage())
+        for record in caplog.records
+        if record.name == "uvicorn.error.huquqim_ml"
+    ]
+    assert [(event["status"], event["error_code"]) for event in events] == [
+        (503, "OVERLOADED"),
+        (499, "CLIENT_DISCONNECTED"),
+        (503, "DEADLINE_EXCEEDED"),
+        (200, None),
+    ]
+
+
+def test_unexpected_failure_logs_only_the_error_code(
+    index: ReleaseIndex,
+    request_fixture: dict[str, Any],
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    def broken_search(*args: Any, **kwargs: Any) -> list[Hit]:
+        raise RuntimeError("sensitive exception detail")
+
+    monkeypatch.setattr(Bm25Index, "search", broken_search)
+    app = serve.create_app(index, TOKEN)
+    with pytest.raises(ExceptionGroup):
+        asyncio.run(exchange(app, json.dumps(request_fixture).encode()))
+
+    (record,) = [record for record in caplog.records if record.name == "uvicorn.error.huquqim_ml"]
+    event = json.loads(record.getMessage())
+    assert record.levelno == logging.ERROR
+    assert event["status"] == 500 and event["error_code"] == "INTERNAL_ERROR"
+    assert event["candidate_count"] is None
+    assert "sensitive exception detail" not in caplog.text
