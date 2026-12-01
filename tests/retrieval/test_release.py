@@ -22,6 +22,7 @@ def test_fresh_process_reloads_each_index(tmp_path: Path) -> None:
 
     first, second = tmp_path / "first", tmp_path / "second"
     manifest = cli("build-index", FIXTURE, first)
+    assert manifest["configuration"]["retrieval_revision"] == "release-bm25-v2-exact"
     assert cli("build-index", FIXTURE, second) == manifest
     assert cli("build-index", FIXTURE, first) == manifest
     for path in first.iterdir():
@@ -36,6 +37,7 @@ def test_fresh_process_reloads_each_index(tmp_path: Path) -> None:
         result = cli("search-index", first, RELEASE, scope, query, "--manifest-sha256", digest)
         assert [hit["provision_version_id"] for hit in result["hits"]] == expected
         assert result["release_id"] == RELEASE
+        assert result["retrieval_revision"] == "release-bm25-v2-exact-query-v2"
 
 
 def test_rejects_corruption_and_wrong_release(tmp_path: Path) -> None:
@@ -129,6 +131,7 @@ def test_packaged_rankings_on_competing_provisions(tmp_path: Path) -> None:
         ("a", "Mehnat kodeksi", "Toʻlov sanasi", "uz_latn"),
         ("c", "Oila kodeksi", "Nikoh yoshi", "uz_latn"),
         ("d", "Меҳнат кодекси", "Тўлов санаси", "uz_cyrl"),
+        ("e", "Ish haqi", "Oktabr oyligimning yarmini oldim.", "uz_latn"),
     ]:
         rows.append(
             json_line(
@@ -152,8 +155,9 @@ def test_packaged_rankings_on_competing_provisions(tmp_path: Path) -> None:
     output = tmp_path / "output"
     build_indexes(release, output)
     index = load_index(output, RELEASE, "related")
-    assert index.revision == "release-bm25-v2-exact"
+    assert index.revision == "release-bm25-v2-exact-query-v2"
     assert index.search("Oila kodeksi 17-modda", 1)[0].provision_version_id == "c"
+    assert index.search("Октябр ойлигимнинг ярмини олдим.", 1)[0].provision_version_id == "e"
     for spelling in ("to'lov", "to‘lov"):
         assert [hit.provision_version_id for hit in index.search(spelling, 5)] == ["a", "b", "d"]
     assert index.search("тўлов", 5) == index.search("to‘lov", 5)

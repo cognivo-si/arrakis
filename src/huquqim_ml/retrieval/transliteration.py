@@ -2,6 +2,8 @@
 
 from unicodedata import normalize
 
+from huquqim_ml.common.language import UZBEK_CYRILLIC_MARKERS, detect_input_language
+
 # BGN/PCGN Uzbek correspondences, with ASCII apostrophes for BM25 tokens.
 # https://assets.publishing.service.gov.uk/media/636cda6dd3bf7f16466f478f/TABLE_OF_CORRESPONDENCES_FOR_UZBEK_2022_final.pdf
 _LETTERS = str.maketrans(
@@ -43,16 +45,25 @@ _LETTERS = str.maketrans(
     }
 )
 _YE_PREDECESSORS = frozenset("аеёиоуэюяўйъь")
-_UZBEK_MARKERS = frozenset("ўқғҳ")
+
+
+def use_index_transliteration(text: str, source_locale: str | None = None) -> bool:
+    """Apply the existing document tokenization rules for BM25 v2 artifacts."""
+    if source_locale == "uz_cyrl":
+        return True
+    return source_locale in (None, "uz_latn") and not UZBEK_CYRILLIC_MARKERS.isdisjoint(
+        normalize("NFC", text).casefold()
+    )
 
 
 def use_uzbek_transliteration(text: str, input_locale: str | None = None) -> bool:
-    """Select transliteration when the input label or script provides evidence."""
-    if input_locale == "uz_cyrl":
+    """Infer Uzbek Cyrillic for unlabeled search queries."""
+    if use_index_transliteration(text, input_locale):
         return True
-    return input_locale in (None, "uz_latn") and not _UZBEK_MARKERS.isdisjoint(
-        normalize("NFC", text).casefold()
-    )
+    if input_locale is not None:
+        return False
+    language = detect_input_language(text)
+    return language["script"] == "Cyrl" and language["language"] == "uz"
 
 
 def transliterate_uzbek_cyrillic(text: str) -> str:

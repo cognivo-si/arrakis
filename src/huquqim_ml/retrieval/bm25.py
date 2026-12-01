@@ -19,6 +19,7 @@ from huquqim_ml.corpus import verify_corpus
 from huquqim_ml.retrieval.analyzers import DEFAULT_ANALYZER, term_function
 from huquqim_ml.retrieval.transliteration import (
     transliterate_uzbek_cyrillic,
+    use_index_transliteration,
     use_uzbek_transliteration,
 )
 
@@ -29,6 +30,11 @@ DEFAULT_TOP_K = 8  # the Generate step receives at most 8 passages
 
 # Letters and digits; an apostrophe inside a word keeps "to'lov" as one token.
 _TOKEN = re.compile(r"[^\W_]+(?:'[^\W_]+)*")
+
+
+def runtime_retrieval_revision(index_revision: str, version: int = BM25_VERSION) -> str:
+    """Include query behavior in reports without changing the artifact identity."""
+    return f"{index_revision}-query-v2" if version >= 2 else index_revision
 
 
 def tokenize(text: str, *, transliterate: bool = False) -> list[str]:
@@ -63,14 +69,20 @@ class Bm25Index:
             raise ValueError("cannot index an empty corpus")
         self.corpus_manifest_sha256 = corpus_manifest_sha256
         self.analyzer = analyzer
-        self.revision = f"bm25-v{version}-{analyzer}"
+        self.revision = runtime_retrieval_revision(f"bm25-v{version}-{analyzer}", version)
         self._transliterate = version >= 2
         self._term = term_function(analyzer)
         self._locators = locators or {}
         languages = source_languages or {}
         self._terms = {
             pid: (
-                Counter(self._analyze(value, input_locale=languages.get(pid)))
+                Counter(
+                    self._analyze(
+                        value,
+                        transliterate=self._transliterate
+                        and use_index_transliteration(value, languages.get(pid)),
+                    )
+                )
                 if isinstance(value, str)
                 else value.copy()
             )
@@ -102,8 +114,7 @@ class Bm25Index:
             },
         )
 
-    def _analyze(self, text: str, *, input_locale: str | None = None) -> list[str]:
-        transliterate = self._transliterate and use_uzbek_transliteration(text, input_locale)
+    def _analyze(self, text: str, *, transliterate: bool) -> list[str]:
         return [self._term(token) for token in tokenize(text, transliterate=transliterate)]
 
     def search(
@@ -118,14 +129,11 @@ class Bm25Index:
         """Rank by full precision. By default display scores rounded to six decimal places."""
         if top_k < 1:
             raise ValueError("top_k must be at least 1")
-        analyzed_query = self._analyze(query, input_locale=input_locale)
+        transliterate = self._transliterate and use_uzbek_transliteration(query, input_locale)
+        analyzed_query = self._analyze(query, transliterate=transliterate)
         query_terms = [term for term in dict.fromkeys(analyzed_query) if term in self._idf]
-        if (
-            not query_terms
-            and self._transliterate
-            and use_uzbek_transliteration(query, input_locale)
-        ):
-            original = (self._term(token) for token in tokenize(query))
+        if not query_terms and transliterate:
+            original = self._analyze(query, transliterate=False)
             query_terms = [term for term in dict.fromkeys(original) if term in self._idf]
         if not query_terms:
             return []
