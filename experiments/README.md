@@ -8,7 +8,7 @@ The runner verifies both manifests before ranking the development partition.
 | --- | --- |
 | `bm25` | Exact BM25 with the query's input locale |
 | `synonym_bm25` | Exact BM25 with matching Uzbek synonym phrases appended |
-| `dense` | Cosine similarity using multilingual E5, with each provision scored by its best chunk |
+| `dense` | Cosine similarity using a pinned embedding model, with each provision scored by its best chunk |
 | `hybrid` | Reciprocal rank fusion of the first 20 exact BM25 and dense hits, with constant 60 |
 
 For the lexical comparison, run:
@@ -19,28 +19,31 @@ uv run --locked python -m experiments.retrieval_vocabulary \
   "$corpus" tests/fixtures/core_benchmark
 ```
 
-For the embedding comparison, use Python 3.12 or 3.13, network access for the
-dependencies and model on first run, and a CUDA-capable PyTorch environment for
-`--dense-device cuda`. Use `cpu` for the same comparison on a CPU. If the
-prepared corpus is extracted elsewhere on the lab host, set `corpus` to that
-directory. The pinned model's safetensors weights are about 471 MB.
+For the lab PC, follow [LAB.md](LAB.md) for the preflight, CUDA wheels, USB kit,
+and run order. The default embedding model is multilingual E5-small, with about
+471 MB in safetensors weights. Use `--dense-model` to select another pinned model
+and set `--batch-size` and `--dtype` for its memory needs.
 [Model files](https://huggingface.co/intfloat/multilingual-e5-small/tree/fd1525a9fd15316a2d503bf26ab031a61d056e98)
 
 ```bash
 run_dir=$(mktemp -d "${TMPDIR:-/tmp}/huquqim-vocabulary.XXXXXXXX")
-uv run --locked --with 'sentence-transformers==5.1.2' \
-  python -m experiments.retrieval_vocabulary "$corpus" tests/fixtures/core_benchmark \
-  --dense-device cuda > "$run_dir/dev.json"
+python -m experiments.retrieval_vocabulary "$corpus" tests/fixtures/core_benchmark \
+  --dense-device cpu --dense-model intfloat/multilingual-e5-small > "$run_dir/dev.json"
 printf '%s\n' "$run_dir/dev.json"
 ```
 
 The report records source digests, development case IDs, each evidence group's
 first rank through position 20, and whether the first five hits cover every
 required group. For cases without evidence labels, coverage is `null`. A dense
-run also records the model revision, device, dependency versions, number of
-encoded chunks, and index and query-batch timings. The encoder uses the model's
-query and passage prefixes. It splits long search texts into overlapping
-384-token chunks and maps each chunk back to its provision ID.
+run also records the model revision, formatting, device, dtype, batch size,
+dependency versions, encoded chunks, and timings. It splits long search texts
+into overlapping 384-token chunks and maps each chunk back to its provision ID.
+Progress goes to stderr. Stdout contains the JSON report. Add `--save-vectors DIR`
+to keep the encoded passages in a new directory: `passages.f32` holds
+L2-normalized little-endian float32 rows, `chunks.jsonl` maps each row to its
+provision ID, and `metadata.json` records the shape, model, formatting, and hashes
+of the corpus and both files. Load the rows with
+`numpy.fromfile(path, dtype="<f4").reshape(shape)`.
 [Model usage](https://huggingface.co/intfloat/multilingual-e5-small#usage)
 
 The synonym file is a draft with `reviewed_by: null`. On the synthetic
