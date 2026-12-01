@@ -38,7 +38,7 @@ def test_cli_analyze_ranks_a_verified_corpus(
     result = json.loads(capsys.readouterr().out)
     Draft7Validator(definition("analyze", "AnalyzeResponse")).validate(result)
     assert (result["release_id"], result["request_id"]) == (release, REQUEST["request_id"])
-    assert result["retrieval_revision"] == "bm25-v2-suffix-query-v3"
+    assert result["retrieval_revision"] == "bm25-v2-suffix-query-v4"
     first, second = result["candidates"]
     assert first["provision_version_id"] == "lexuz:-6257288:uz_latn:0:153"
     assert second["provision_version_id"] == "lexuz:-6257288:uz_latn:0:154"

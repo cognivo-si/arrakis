@@ -34,7 +34,7 @@ _TOKEN = re.compile(r"[^\W_]+(?:'[^\W_]+)*")
 
 def runtime_retrieval_revision(index_revision: str, version: int = BM25_VERSION) -> str:
     """Include query behavior in reports without changing the artifact identity."""
-    return f"{index_revision}-query-v3" if version >= 2 else index_revision
+    return f"{index_revision}-query-v4" if version >= 2 else index_revision
 
 
 def tokenize(text: str, *, transliterate: bool = False) -> list[str]:

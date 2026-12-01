@@ -37,7 +37,7 @@ def test_fresh_process_reloads_each_index(tmp_path: Path) -> None:
         result = cli("search-index", first, RELEASE, scope, query, "--manifest-sha256", digest)
         assert [hit["provision_version_id"] for hit in result["hits"]] == expected
         assert result["release_id"] == RELEASE
-        assert result["retrieval_revision"] == "release-bm25-v2-exact-query-v3"
+        assert result["retrieval_revision"] == "release-bm25-v2-exact-query-v4"
 
 
 def test_rejects_corruption_and_wrong_release(tmp_path: Path) -> None:
@@ -155,7 +155,7 @@ def test_packaged_rankings_on_competing_provisions(tmp_path: Path) -> None:
     output = tmp_path / "output"
     build_indexes(release, output)
     index = load_index(output, RELEASE, "related")
-    assert index.revision == "release-bm25-v2-exact-query-v3"
+    assert index.revision == "release-bm25-v2-exact-query-v4"
     assert index.search("Oila kodeksi 17-modda", 1)[0].provision_version_id == "c"
     assert index.search("Октябр ойлигимнинг ярмини олдим.", 1)[0].provision_version_id == "e"
     for spelling in ("to'lov", "to‘lov"):
