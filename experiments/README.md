@@ -49,3 +49,35 @@ scripts. Neither lexical variant retrieved all required evidence in the top five
 for any of the three answerable cases. Those cases cover two question families.
 Keep the test split held back until selecting and freezing a candidate after
 review. A quality claim needs a larger, independently labeled set.
+
+## DigitalUz vocabulary audit
+
+The DigitalUz audit samples short conversational Telegram posts in Uzbek Latin
+and Cyrillic. It counts candidate phrases in those posts and the corresponding
+terms in the verified LexUZ `core` index input. It also records Cyrillic tokens
+that remain after transliteration. Every candidate in `digitaluz_terms.json`
+requires review. The output contains aggregate counts and checksums.
+[DigitalUz dataset card](https://huggingface.co/datasets/Digitaluz/uzbek-language-corpus)
+
+From the repository root, set `corpus` as above and download the pinned shard
+to a temporary directory. The audit reads only row group 0 and selects up to
+2,000 qualifying posts per script in document-ID order.
+
+```bash
+audit_dir=$(mktemp -d "${TMPDIR:-/tmp}/huquqim-digitaluz.XXXXXXXX")
+revision=69767c13e8b22eba7ac23ce1e99bb72a6e048cf0
+shard=train-00030-of-00136.parquet
+curl --fail --location \
+  "https://huggingface.co/datasets/Digitaluz/uzbek-language-corpus/resolve/$revision/data/$shard" \
+  --output "$audit_dir/$shard"
+uv run --locked --extra parquet python -m experiments.digitaluz_audit \
+  "$corpus" "$audit_dir/$shard" > "$audit_dir/audit.json"
+```
+
+The first audit selected 1,183 Latin and 2,000 Cyrillic posts. It found
+`maoshi`, `maoshini`, and `maoshlar` in the sample. LexUZ search text used
+`ish haqi` in 98 provisions. Adding the three observed forms to a separate
+draft and passing it through `--synonyms` left all four development case
+rankings unchanged. This comparison measures the draft on the existing
+fixture. A separate, reviewed set of natural questions can assess whether
+the added forms improve retrieval.
