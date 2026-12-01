@@ -9,7 +9,7 @@ import json
 import math
 import re
 from collections import Counter
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from hashlib import sha256
 from pathlib import Path
@@ -85,7 +85,12 @@ class Bm25Index:
         return [self._term(token) for token in tokenize(text)]
 
     def search(
-        self, query: str, top_k: int = DEFAULT_TOP_K, *, round_scores: bool = True
+        self,
+        query: str,
+        top_k: int = DEFAULT_TOP_K,
+        *,
+        round_scores: bool = True,
+        checkpoint: Callable[[], None] | None = None,
     ) -> list[Hit]:
         """Rank by full precision. By default display scores rounded to six decimal places."""
         if top_k < 1:
@@ -94,7 +99,9 @@ class Bm25Index:
         if not query_terms:
             return []
         scores: dict[str, float] = {}
-        for pid, terms in self._terms.items():
+        for position, (pid, terms) in enumerate(self._terms.items()):
+            if checkpoint is not None and position % 128 == 0:
+                checkpoint()
             norm = K1 * (1 - B + B * self._lengths[pid] / self._average_length)
             score = sum(
                 self._idf[term] * terms[term] * (K1 + 1) / (terms[term] + norm)

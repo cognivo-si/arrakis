@@ -1,0 +1,187 @@
+import asyncio
+import json
+import time
+from collections.abc import Callable, MutableMapping
+from pathlib import Path
+from typing import Any
+
+import pytest
+from anyio import from_thread
+from fastapi import FastAPI
+from jsonschema import Draft7Validator
+
+from huquqim_ml import serve
+from huquqim_ml.contracts import definition
+from huquqim_ml.retrieval import Bm25Index
+from huquqim_ml.retrieval.bm25 import Hit
+from huquqim_ml.retrieval.release import ReleaseIndex, build_indexes, load_index
+
+FIXTURES = Path(__file__).parents[1] / "fixtures"
+RELEASE = "fixture-2026-01"
+TOKEN = "fixture-service-token"
+
+
+@pytest.fixture
+def index_directory(tmp_path: Path) -> Path:
+    directory = tmp_path / "index"
+    build_indexes(FIXTURES / "release", directory)
+    return directory
+
+
+@pytest.fixture
+def index(index_directory: Path) -> ReleaseIndex:
+    return load_index(index_directory, RELEASE, "related")
+
+
+async def exchange(
+    app: FastAPI,
+    body: bytes = b"",
+    *,
+    path: str = "/internal/v1/analyze",
+    token: str = TOKEN,
+    timeout: str | None = None,
+    disconnect: asyncio.Event | None = None,
+) -> tuple[int, Any]:
+    headers = [(b"authorization", f"Bearer {token}".encode())]
+    if timeout is not None:
+        headers.append((b"x-request-timeout-ms", timeout.encode()))
+    incoming = iter([{"type": "http.request", "body": body, "more_body": False}])
+    sent: list[MutableMapping[str, Any]] = []
+
+    async def receive() -> dict[str, Any]:
+        message = next(incoming, None)
+        if message is not None:
+            return message
+        await (disconnect if disconnect is not None else asyncio.Event()).wait()
+        return {"type": "http.disconnect"}
+
+    async def send(message: MutableMapping[str, Any]) -> None:
+        sent.append(message)
+
+    await app(
+        {
+            "type": "http",
+            "method": "GET" if path == "/readyz" else "POST",
+            "path": path,
+            "headers": headers,
+            "query_string": b"",
+        },
+        receive,
+        send,
+    )
+    content = b"".join(message["body"] for message in sent[1:])
+    return sent[0]["status"], json.loads(content) if content else None
+
+
+@pytest.fixture
+def request_fixture() -> dict[str, Any]:
+    fixtures = json.loads((FIXTURES / "analyze_examples.json").read_bytes())
+    request: dict[str, Any] = fixtures["ml_example"]["request"]
+    return request
+
+
+def test_serves_contract_and_reports_loaded_release(
+    index_directory: Path,
+    index: ReleaseIndex,
+    request_fixture: dict[str, Any],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("HUQUQIM_INDEX_DIR", str(index_directory))
+    monkeypatch.setenv("HUQUQIM_RELEASE_ID", RELEASE)
+    monkeypatch.setenv("HUQUQIM_SERVICE_TOKEN", TOKEN)
+    app = serve.create_app_from_env()
+
+    async def run() -> None:
+        code, body = await exchange(app, json.dumps(request_fixture).encode())
+        assert code == 200
+        Draft7Validator(definition("analyze", "AnalyzeResponse")).validate(body)
+        assert body["journey"] == body["domain"] == "purchase"
+        assert body["request_id"] == request_fixture["request_id"]
+        assert body["release_id"] == RELEASE
+        assert body["mentions"] == body["candidates"] == []
+
+        question = "🙂 qisman to‘landi. Fixture housing act §7"
+        payload = request_fixture | {"question": question, "facts": [], "locale": "ru"}
+        code, body = await exchange(app, json.dumps(payload).encode())
+        assert code == 200
+        (mention,) = body["mentions"]
+        assert (mention["field"], mention["value"]) == ("payment_status", "partial")
+        assert question[mention["start"] : mention["end"]] == "qisman"
+        assert body["candidates"][0]["provision_version_id"] == "fixture-P3-v1"
+
+        assert await exchange(app, path="/readyz") == (
+            200,
+            {"releases": [{"release_id": RELEASE, "retrieval_revision": index.revision}]},
+        )
+
+    asyncio.run(run())
+
+
+def test_rejects_invalid_requests_without_echoing_question(
+    index: ReleaseIndex, request_fixture: dict[str, Any]
+) -> None:
+    app = serve.create_app(index, TOKEN)
+
+    async def run() -> None:
+        request = json.dumps(request_fixture).encode()
+        assert (await exchange(app, request, token="wrong"))[0] == 401
+        assert (await exchange(app, b"x" * (serve.MAX_BODY_BYTES + 1)))[0] == 413
+        assert (await exchange(app, b'{"question":"\\ud800"}'))[0] == 422
+        assert (await exchange(app, b'{"top_k":1e400}'))[0] == 422
+        assert (await exchange(app, request, timeout="-1"))[0] == 422
+        code, body = await exchange(app, json.dumps(request_fixture | {"top_k": 21}).encode())
+        assert code == 422
+        assert body["request_id"] == request_fixture["request_id"]
+        assert body["error"]["code"] == "INVALID_REQUEST"
+        assert request_fixture["question"] not in body["error"]["message"]
+        code, body = await exchange(
+            app, json.dumps(request_fixture | {"release_id": "absent"}).encode()
+        )
+        assert code == 409
+        assert body["error"]["code"] == "RELEASE_UNAVAILABLE"
+
+    asyncio.run(run())
+
+
+def test_cancellation_releases_capacity(
+    index: ReleaseIndex, request_fixture: dict[str, Any], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(serve, "MAX_CONCURRENT_ANALYSES", 1)
+    app = serve.create_app(index, TOKEN)
+    raw = json.dumps(request_fixture).encode()
+    original = Bm25Index.search
+
+    async def run() -> None:
+        started = asyncio.Event()
+        disconnect = asyncio.Event()
+
+        def held_search(
+            self: Bm25Index,
+            query: str,
+            top_k: int,
+            *,
+            round_scores: bool,
+            checkpoint: Callable[[], None] | None,
+        ) -> list[Hit]:
+            assert checkpoint is not None
+            from_thread.run_sync(started.set)
+            while True:
+                checkpoint()
+                time.sleep(0.001)
+
+        monkeypatch.setattr(Bm25Index, "search", held_search)
+        held = asyncio.create_task(exchange(app, raw, disconnect=disconnect))
+        await asyncio.wait_for(started.wait(), timeout=1)
+        code, body = await exchange(app, raw)
+        assert code == 503
+        assert body["error"]["code"] == "OVERLOADED"
+        disconnect.set()
+        assert (await asyncio.wait_for(held, timeout=1))[0] == 499
+
+        code, body = await exchange(app, raw, timeout="30")
+        assert code == 503
+        assert body["error"]["code"] == "DEADLINE_EXCEEDED"
+        monkeypatch.setattr(Bm25Index, "search", original)
+        assert (await exchange(app, raw))[0] == 200
+
+    asyncio.run(run())

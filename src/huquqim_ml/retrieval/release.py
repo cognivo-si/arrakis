@@ -3,6 +3,7 @@
 import errno
 import json
 from collections import Counter
+from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -114,10 +115,14 @@ class ReleaseIndex:
     revision: str
     ranker: Bm25Index | None
 
-    def search(self, question: str, top_k: int = 10) -> list[Hit]:
+    def search(
+        self, question: str, top_k: int = 10, *, checkpoint: Callable[[], None] | None = None
+    ) -> list[Hit]:
         if not 1 <= top_k <= 20:
             raise ValueError("top_k must be between 1 and 20")
-        return self.ranker.search(question, top_k, round_scores=False) if self.ranker else []
+        if self.ranker is None:
+            return []
+        return self.ranker.search(question, top_k, round_scores=False, checkpoint=checkpoint)
 
 
 def load_index(directory: Path, release_id: str, scope: str) -> ReleaseIndex:

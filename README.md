@@ -138,6 +138,40 @@ Analyze classifies the question independently of retrieval using a development p
 
 Analyze also suggests facts from explicit statements in the current question. In `🙂 qisman to‘landi`, the original characters at offsets `[2, 8)` spell `qisman`, the evidence for `payment_status=partial`. A payment period needs its own evidence. The phrase baseline recognizes seller type, whether a defect was reported, payment status, and explicitly identified ISO dates and periods. It omits fields already supplied (including `null`) and conflicting values. These suggestions require user confirmation. Classification and extraction have synthetic regression coverage. Precision and recall on reviewed questions are unmeasured.
 
+### Run the private Analyze service
+
+From the repository root, use Python 3.12 or 3.13 and `uv`. Build the fixture index
+and start Uvicorn on loopback:
+
+```bash
+uv run --locked python -m huquqim_ml.cli build-index tests/fixtures/release /tmp/huquqim-fixture-index
+HUQUQIM_INDEX_DIR=/tmp/huquqim-fixture-index \
+HUQUQIM_RELEASE_ID=fixture-2026-01 \
+HUQUQIM_SERVICE_TOKEN=fixture-service-token \
+uv run --locked uvicorn huquqim_ml.serve:create_app_from_env --factory \
+  --host 127.0.0.1 --port 8081 --no-access-log
+```
+
+From a second terminal in the repository root, replay the shared purchase request:
+
+```bash
+uv run --locked python -c 'import json, pathlib; fixture = json.loads(pathlib.Path("tests/fixtures/analyze_examples.json").read_bytes()); print(json.dumps(fixture["ml_example"]["request"]))' |
+  curl -fsS http://127.0.0.1:8081/internal/v1/analyze \
+    -H 'Authorization: Bearer fixture-service-token' -H 'Content-Type: application/json' \
+    --data-binary @-
+```
+
+Expect HTTP 200, a `purchase` journey, the `fixture-2026-01` release, and an empty
+`candidates` array for that fixture. A credentialed `GET /readyz` lists the loaded
+release and retrieval revision. Use a service-specific secret outside this local fixture.
+
+Analyze loads the verified related-text index once and returns ranked provision IDs.
+Go selects rules and validates citations. A caller can send its remaining budget
+in milliseconds as `X-Request-Timeout-Ms`. The service caps the budget at 800 ms,
+accepts bodies up to 64 KiB, and admits four concurrent requests per process.
+It returns 409 for a release mismatch, 422 for invalid input, 413 for an oversized
+body, and 503 when busy or past the deadline.
+
 ### Generate contract
 
 `src/huquqim_ml/contracts/generate.schema.json` holds `GenerateRequest`, `GenerateResponse` and the types they use, copied unchanged from the shared v2 wire definitions. `huquqim_ml.contracts.definition("generate", "GenerateRequest")` returns a schema for one definition. `huquqim_ml.generate.build_request` turns BM25 hits into a request whose passages carry the exact `source_text`, in rank order, at most eight. The cross-team fixture in `tests/fixtures/generate_example.json` is synthetic. 
