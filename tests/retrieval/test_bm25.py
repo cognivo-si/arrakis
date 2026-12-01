@@ -81,6 +81,31 @@ def test_search_transliterates_uzbek_queries_and_preserves_russian_search() -> N
     assert index.search("maosh", input_locale="uz_latn")
 
 
+def test_unlabeled_queries_distinguish_uzbek_and_russian_cyrillic() -> None:
+    uzbek = "Октябр ойлигимнинг ярмини олдим."
+    latin = "Oktabr oyligimning yarmini oldim."
+    russian = "Мы купили телефон в магазине."
+    index = Bm25Index(
+        {"wages": latin, "russian": russian, "latin-terms": "kupili telefon magazine"}
+    )
+
+    # The existing я → ya conversion gives Oktyabr for this Cyrillic spelling.
+    expected = index.search("Oktyabr oyligimning yarmini oldim.")
+    assert expected and index.search(uzbek) == expected
+    assert index.search(uzbek, input_locale="uz_cyrl") == expected
+    assert index.search(uzbek, input_locale="uz_latn") == []
+    assert index.search(uzbek, input_locale="ru") == []
+    assert [hit.provision_version_id for hit in index.search(russian)] == ["russian"]
+
+
+def test_inferred_language_does_not_change_unlabeled_document_tokens() -> None:
+    cyrillic = "Октябр ойлигимнинг ярмини олдим."
+    index = Bm25Index({"original": cyrillic})
+
+    assert index.search("Oktabr oyligimning yarmini oldim.") == []
+    assert [hit.provision_version_id for hit in index.search(cyrillic)] == ["original"]
+
+
 def test_no_shared_terms_returns_nothing() -> None:
     index = Bm25Index({"a": "ish haqi"})
 

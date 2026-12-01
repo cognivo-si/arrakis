@@ -14,8 +14,16 @@ from jsonschema import Draft7Validator
 from huquqim_ml.common.io import json_line, json_lines, sha256_hex, write_new_directory
 from huquqim_ml.contracts import load_schema
 from huquqim_ml.retrieval.analyzers import DEFAULT_ANALYZER, term_function
-from huquqim_ml.retrieval.bm25 import BM25_VERSION, K1, B, Bm25Index, Hit, tokenize
-from huquqim_ml.retrieval.transliteration import use_uzbek_transliteration
+from huquqim_ml.retrieval.bm25 import (
+    BM25_VERSION,
+    K1,
+    B,
+    Bm25Index,
+    Hit,
+    runtime_retrieval_revision,
+    tokenize,
+)
+from huquqim_ml.retrieval.transliteration import use_index_transliteration
 
 _SCOPES = {"provisions.jsonl": "reviewed", "related_corpus.jsonl": "related"}
 _REQUIRED = {"provisions.jsonl", "rules.jsonl", "channels.jsonl"}
@@ -74,7 +82,7 @@ def build_indexes(release: Path, output: Path, analyzer: str = DEFAULT_ANALYZER)
             seen.add(pid)
             text = " ".join(row[key] for key in ("act_title", "article_locator", "source_text"))
             tokens = tokenize(
-                text, transliterate=use_uzbek_transliteration(text, row["source_language"])
+                text, transliterate=use_index_transliteration(text, row["source_language"])
             )
             records[scope][pid] = {
                 "id": pid,
@@ -170,4 +178,5 @@ def load_index(
     if len(terms) != entry["rows"]:
         raise ValueError(f"index row count mismatch: {scope}")
     ranker = Bm25Index(terms, locators, analyzer=analyzer, version=version) if terms else None
-    return ReleaseIndex(release_id, config["retrieval_revision"], ranker)
+    revision = runtime_retrieval_revision(config["retrieval_revision"], version)
+    return ReleaseIndex(release_id, revision, ranker)
