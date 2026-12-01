@@ -7,7 +7,7 @@ from pathlib import Path
 
 from huquqim_ml.analyze.service import analyze_text
 from huquqim_ml.evaluation.analysis import AnalysisResult
-from huquqim_ml.evaluation.cases import EvalCase
+from huquqim_ml.evaluation.cases import BenchmarkLabel, EvalCase, evidence_groups
 from huquqim_ml.generate import Completer, build_request, generate, read_provisions
 from huquqim_ml.retrieval import DEFAULT_ANALYZER, DEFAULT_TOP_K, Bm25Index
 
@@ -40,6 +40,9 @@ class CaseResult:
     completion_tokens: int | None = None
     error: str | None = None
     analysis: AnalysisResult | None = None
+    evidence_groups: list[list[str]] | None = None
+    benchmark: BenchmarkLabel | None = None
+    answer_locale: str | None = None
 
 
 @dataclass(frozen=True)
@@ -56,6 +59,7 @@ def evaluate(
     top_k: int = DEFAULT_TOP_K,
     analyzer: str = DEFAULT_ANALYZER,
     completer: Completer | None = None,
+    expected_corpus_manifest_sha256: str | None = None,
 ) -> EvaluationRun:
     """Score every case against the corpus.
 
@@ -65,22 +69,25 @@ def evaluate(
     first case; its duration is reported separately.
     """
     index = Bm25Index.from_corpus(corpus, analyzer)
+    manifest = index.corpus_manifest_sha256 or ""
+    if expected_corpus_manifest_sha256 is not None and manifest != expected_corpus_manifest_sha256:
+        raise ValueError("corpus manifest digest differs from the frozen benchmark")
     provisions = read_provisions(corpus)
     unknown = sorted(
-        {pid for case in cases for pid in case["required_provisions"]} - provisions.keys()
+        {pid for case in cases for group in evidence_groups(case) for pid in group}
+        - provisions.keys()
     )
     if unknown:
         raise ValueError(f"labels name provisions that are not in the corpus: {unknown}")
-    manifest = index.corpus_manifest_sha256 or ""
     warmup_seconds = None if completer is None else _warm_up(completer)
 
     results = []
     for case in cases:
         hits = index.search(case["question"], top_k)
         retrieved = [hit.provision_version_id for hit in hits]
-        required = case["required_provisions"]
+        groups = evidence_groups(case)
         covered_at = {
-            k: bool(required) and set(required) <= set(retrieved[:k])
+            k: bool(groups) and all(set(group).intersection(retrieved[:k]) for group in groups)
             for k in COVERAGE_AT
             if k <= top_k
         }
@@ -97,10 +104,13 @@ def evaluate(
             id=case["id"],
             expected_outcome=case["expected_outcome"],
             reviewed=case["reviewed_by"] is not None,
-            required_provisions=list(required),
+            required_provisions=list(case.get("required_provisions", [])),
             retrieved=retrieved,
             covered_at=covered_at,
             analysis=analysis,
+            evidence_groups=case.get("evidence_groups"),
+            benchmark=case.get("benchmark"),
+            answer_locale=case["locale"] if "benchmark" in case else None,
         )
         if completer is None:
             results.append(base)

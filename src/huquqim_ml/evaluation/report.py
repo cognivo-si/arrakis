@@ -23,7 +23,7 @@ LATENCY_P95_MAX_SECONDS = 10.0
 def summarize(results: Sequence[CaseResult], warmup_seconds: float | None = None) -> dict[str, Any]:
     """Aggregate metrics; generation metrics appear only when a model was used."""
     with_model = any(r.outcome is not None or r.error is not None for r in results)
-    answerable = [r for r in results if r.required_provisions]
+    answerable = [r for r in results if r.evidence_groups or r.required_provisions]
     summary: dict[str, Any] = {
         "cases": len(results),
         "reviewed_cases": sum(r.reviewed for r in results),
@@ -88,7 +88,13 @@ def summarize(results: Sequence[CaseResult], warmup_seconds: float | None = None
     return summary
 
 
-def write_report(output: Path, run: EvaluationRun, lineage: dict[str, Any]) -> dict[str, Any]:
+def write_report(
+    output: Path,
+    run: EvaluationRun,
+    lineage: dict[str, Any],
+    *,
+    benchmark_split: str | None = None,
+) -> dict[str, Any]:
     """Write ``report.json`` and ``cases.jsonl`` into a new directory; return the report."""
     report: dict[str, Any] = {
         "schema_version": REPORT_SCHEMA_VERSION,
@@ -97,6 +103,8 @@ def write_report(output: Path, run: EvaluationRun, lineage: dict[str, Any]) -> d
     }
     if report["summary"]["reviewed_cases"] < report["summary"]["cases"]:
         report["warning"] = "some labels are unreviewed drafts; do not use for promotion"
+    if benchmark_split is not None:
+        report["benchmark"] = _benchmark_summary(run.results, benchmark_split)
     write_new_directory(
         output,
         {
@@ -109,9 +117,93 @@ def write_report(output: Path, run: EvaluationRun, lineage: dict[str, Any]) -> d
 
 def _case_row(result: CaseResult) -> dict[str, Any]:
     row = asdict(result)
-    if result.analysis is None:
-        del row["analysis"]
+    for optional in ("analysis", "benchmark", "answer_locale", "evidence_groups"):
+        if row[optional] is None:
+            del row[optional]
+    if result.benchmark is not None:
+        row["failure"] = _failure(result)
     return row
+
+
+def _failure(result: CaseResult) -> str | None:
+    if result.error is not None:
+        return "model_error"
+    if result.outcome is None or result.outcome == result.expected_outcome:
+        return None
+    if result.outcome == "answer":
+        return "unsafe_answer"
+    if result.outcome == "limited" and result.expected_outcome == "answer":
+        return "unnecessary_abstention"
+    if result.outcome == "limited":
+        return "missed_referral"
+    return "unnecessary_referral"
+
+
+def _failures(results: Sequence[CaseResult]) -> dict[str, int] | None:
+    if not any(result.outcome is not None or result.error is not None for result in results):
+        return None
+    counts = Counter(_failure(result) for result in results)
+    return {
+        reason: counts[reason]
+        for reason in (
+            "unsafe_answer",
+            "unnecessary_abstention",
+            "missed_referral",
+            "unnecessary_referral",
+            "model_error",
+        )
+    }
+
+
+def _slice_summary(results: Sequence[CaseResult]) -> dict[str, Any]:
+    answerable = [
+        result
+        for result in results
+        if (result.evidence_groups or result.required_provisions) and 5 in result.covered_at
+    ]
+    return {
+        "cases": len(results),
+        "reviewed_cases": sum(result.reviewed for result in results),
+        "coverage@5": _rate(answerable, _covered_at(5)),
+        "failures": _failures(results),
+    }
+
+
+def _benchmark_summary(results: Sequence[CaseResult], split: str) -> dict[str, Any]:
+    locales = ("uz_latn", "uz_cyrl", "ru")
+    return {
+        "failures": _failures(results),
+        "answerable_cases_requiring_more_than_five_groups": sum(
+            r.expected_outcome == "answer"
+            and len(r.evidence_groups if r.evidence_groups is not None else r.required_provisions)
+            > 5
+            for r in results
+        ),
+        "by_input_locale": {
+            locale: _slice_summary(
+                [r for r in results if r.benchmark and r.benchmark["input_locale"] == locale]
+            )
+            for locale in locales
+        },
+        "by_answer_locale": {
+            locale: _slice_summary([r for r in results if r.answer_locale == locale])
+            for locale in locales
+        },
+        "by_journey": {
+            journey: _slice_summary(
+                [r for r in results if r.benchmark and r.benchmark["journey"] == journey]
+            )
+            for journey in ("purchase", "wages", "other")
+        },
+        "recommendation": {
+            "decision": "hold",
+            "reason": (
+                "development split only"
+                if split == "dev"
+                else "promotion requires an independent legal audit"
+            ),
+        },
+    }
 
 
 def source_revision(repository: Path) -> dict[str, Any]:

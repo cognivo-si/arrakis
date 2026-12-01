@@ -230,6 +230,37 @@ The report gives journey and domain accuracy, precision and recall for each jour
 
 No reviewed cases exist yet.
 
+#### Freeze a benchmark
+
+Give each benchmark case a `benchmark` object with `family_id`, `split` (`dev` or
+`test`), `input_locale`, and `journey`. The existing `locale` sets the answer
+language. Use the same family ID for translations and paraphrases of the same
+situation. The freeze and evaluation commands reject families that cross splits.
+
+Use `evidence_groups` in place of `required_provisions` to label obligations that
+can each be supported by more than one approved provision. For example,
+`[["a", "b"], ["c"]]` requires either `a` or `b` and also `c`. A flat list of
+required provisions treats each ID as a separate obligation.
+
+```bash
+uv run --locked python -m huquqim_ml.cli freeze-benchmark "$CORPUS" cases.jsonl "$OUT/benchmark"
+uv run --locked python -m huquqim_ml.cli evaluate "$CORPUS" cases.jsonl "$OUT/dev-exact" \
+  --benchmark "$OUT/benchmark" --split dev --retrieval-only --analyzer exact
+```
+
+Change the analyzer and output directory to compare rankings on the same
+development cases. Run `--split test` after choosing the candidate. The manifest
+pins the case file and prepared corpus by SHA-256. The report records the actual
+analyzer and retrieval revision, the evaluator platform, and the serving hardware
+if supplied with `--hardware`. It reports coverage by input locale, answer locale,
+and journey, with an explicit zero count for empty slices. Model runs also
+distinguish unsafe answers, unnecessary abstentions, and model errors.
+
+`tests/fixtures/core_benchmark` contains seven synthetic, unreviewed cases and a
+manifest pinned to the retained `core` snapshot. Use its `cases.jsonl` and pass that
+directory to `--benchmark`. These runs exercise the harness. Promotion still
+requires an independent legal audit.
+
 #### Latency on the development Mac
 
 Measured on 30 November 2026 with Qwen3.5 9B in LM Studio. The ten draft cases ran first with prompt v2 and with a trial prompt v3 interleaved, then once each at top-k 5 and 3. A random tag at the start of each question stopped LM Studio from reusing cached passages:
