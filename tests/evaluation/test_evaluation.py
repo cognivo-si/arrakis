@@ -9,6 +9,7 @@ from huquqim_ml.cli import main
 from huquqim_ml.corpus import prepare_corpus
 from huquqim_ml.evaluation import evaluate, load_cases, summarize, write_report
 from huquqim_ml.evaluation.report import _percentile
+from huquqim_ml.evaluation.run import CaseResult
 from huquqim_ml.generate import Completion
 from tests.factories import article, snapshot
 
@@ -194,6 +195,32 @@ def test_scores_outcomes_and_gates_with_a_model(corpus: Path) -> None:
     assert generation["first_token_seconds"] == {"p50": 0.5, "p95": 0.5, "n": 4}
     assert (generation["mean_prompt_tokens"], generation["mean_completion_tokens"]) == (100.0, 20.0)
     assert summary["gates"]["unsupported_interpretation"]["passed"] is None
+
+
+def test_referral_timeout_counts_as_missed_in_risk_recall() -> None:
+    results = [
+        CaseResult(
+            id=case_id,
+            expected_outcome="professional_help",
+            reviewed=True,
+            required_provisions=[],
+            retrieved=[WAGE],
+            covered_at={},
+            model_called=True,
+            outcome=outcome,
+            error=error,
+        )
+        for case_id, outcome, error in [
+            ("referred", "professional_help", None),
+            ("timeout", None, "timed out"),
+        ]
+    ]
+
+    summary = summarize(results)
+
+    assert summary["generation"]["errors"] == 1
+    assert summary["generation"]["risk_recall"] == {"value": 0.5, "n": 2}
+    assert summary["gates"]["risk_recall"] == {"value": 0.5, "threshold": 0.98, "passed": False}
 
 
 def test_gates_without_cases_are_not_passed() -> None:
