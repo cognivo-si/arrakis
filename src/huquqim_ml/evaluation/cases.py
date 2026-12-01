@@ -25,15 +25,31 @@ class AnalysisCase(TypedDict):
     facts: NotRequired[list[Fact]]
 
 
+class BenchmarkLabel(TypedDict):
+    family_id: str
+    split: Literal["dev", "test"]
+    input_locale: Locale
+    journey: Literal["purchase", "wages", "other"]
+
+
 class EvalCase(TypedDict):
     analysis: NotRequired[AnalysisCase]
+    benchmark: NotRequired[BenchmarkLabel]
     id: str
     question: str
     locale: Locale
     domain: str
-    required_provisions: list[str]
+    required_provisions: NotRequired[list[str]]
+    evidence_groups: NotRequired[list[list[str]]]
     expected_outcome: Literal["answer", "limited", "professional_help"]
     reviewed_by: str | None
+
+
+def evidence_groups(case: EvalCase) -> list[list[str]]:
+    """Treat each legacy provision as its own obligation."""
+    if "evidence_groups" in case:
+        return case["evidence_groups"]
+    return [[pid] for pid in case["required_provisions"]]
 
 
 def load_cases(path: Path) -> tuple[list[EvalCase], str]:
