@@ -201,7 +201,12 @@ def create_app_from_env() -> FastAPI:
     directory = Path(os.environ["HUQUQIM_INDEX_DIR"])
     release_id = os.environ["HUQUQIM_RELEASE_ID"]
     token = os.environ["HUQUQIM_SERVICE_TOKEN"]
-    index = load_index(directory, release_id, "related")
+    index = load_index(
+        directory,
+        release_id,
+        "related",
+        expected_manifest_sha256=os.environ.get("HUQUQIM_INDEX_MANIFEST_SHA256"),
+    )
     base_url = os.environ.get("HUQUQIM_MODEL_BASE_URL")
     if base_url is None:
         return create_app(index, token)

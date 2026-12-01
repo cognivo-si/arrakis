@@ -78,6 +78,7 @@ def main(argv: list[str] | None = None) -> None:
     lookup.add_argument("scope", choices=("reviewed", "related"))
     lookup.add_argument("question")
     lookup.add_argument("--top-k", type=int, default=10)
+    lookup.add_argument("--manifest-sha256", help="expected SHA-256 of the index manifest")
 
     analysis = commands.add_parser("analyze", help="retrieve candidates for an AnalyzeRequest")
     analysis.add_argument("corpus", type=Path)
@@ -129,7 +130,12 @@ def main(argv: list[str] | None = None) -> None:
         elif args.command == "build-index":
             result = build_indexes(args.release, args.output, args.analyzer)
         elif args.command == "search-index":
-            packaged = load_index(args.directory, args.release_id, args.scope)
+            packaged = load_index(
+                args.directory,
+                args.release_id,
+                args.scope,
+                expected_manifest_sha256=args.manifest_sha256,
+            )
             result = {
                 "release_id": packaged.release_id,
                 "retrieval_revision": packaged.revision,

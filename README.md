@@ -125,6 +125,18 @@ These fixture queries return `fixture-P1-v1` and `fixture-P3-v1`, respectively.
 Both rows contain synthetic text. The development corpus used by `search` and `evaluate`
 has a different manifest format.
 
+To pin an index artifact, record the SHA-256 of its `manifest.json` at the
+trusted build step. Pass that saved digest to `search-index --manifest-sha256`
+for an offline check or set `HUQUQIM_INDEX_MANIFEST_SHA256` for the private
+service. The service checks the pin before advertising readiness. Keep the
+previous index directory, release ID, and digest together so they can be
+restored as a unit. The fixture drill exercises startup rejection and restores
+the previous readiness and Analyze responses:
+
+```bash
+uv run --locked pytest tests/analyze/test_index_rollback.py
+```
+
 ### Analyze a question
 
 `analyze` accepts an `AnalyzeRequest` JSON file and returns BM25 candidates as provision IDs and scores. For a local corpus, set `release_id` to `dev-` followed by the full `corpus_manifest_sha256` from `search`. A request for another release fails with `RELEASE_UNAVAILABLE`.
