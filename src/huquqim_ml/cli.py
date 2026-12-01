@@ -1,9 +1,10 @@
-"""Command line: capture, rebuild, verify, search, ask and evaluate prepared corpora.
+"""Command line: capture, rebuild, verify, search, analyze, ask and evaluate prepared corpora.
 
 python -m huquqim_ml.cli prepare --source PARQUET_ROOT --raw-root RAW_DIR [--corpus NAME] OUTPUT
 python -m huquqim_ml.cli rebuild CORPUS OUTPUT
 python -m huquqim_ml.cli verify CORPUS
 python -m huquqim_ml.cli search CORPUS QUESTION [--top-k N]
+python -m huquqim_ml.cli analyze CORPUS REQUEST.json [--analyzer NAME]
 python -m huquqim_ml.cli ask CORPUS QUESTION [--base-url URL] [--model NAME]
 python -m huquqim_ml.cli evaluate CORPUS CASES OUTPUT [--retrieval-only]
 """
@@ -15,6 +16,7 @@ from dataclasses import asdict
 from pathlib import Path
 from typing import Any
 
+from huquqim_ml.analyze import analyze
 from huquqim_ml.corpus import (
     CORPUS_SPECS,
     capture_snapshot,
@@ -60,6 +62,11 @@ def main(argv: list[str] | None = None) -> None:
     search.add_argument("--top-k", type=int, default=DEFAULT_TOP_K)
     search.add_argument("--analyzer", choices=ANALYZERS, default=DEFAULT_ANALYZER)
 
+    analysis = commands.add_parser("analyze", help="retrieve candidates for an AnalyzeRequest")
+    analysis.add_argument("corpus", type=Path)
+    analysis.add_argument("request", type=Path, help="AnalyzeRequest JSON file")
+    analysis.add_argument("--analyzer", choices=ANALYZERS, default=DEFAULT_ANALYZER)
+
     ask = commands.add_parser("ask", help="retrieve, ask a local model, verify its citations")
     ask.add_argument("corpus", type=Path)
     ask.add_argument("question")
@@ -94,6 +101,9 @@ def main(argv: list[str] | None = None) -> None:
             result = prepare_corpus(read_snapshot(args.corpus), args.output)
         elif args.command == "verify":
             result = verify_corpus(args.corpus)
+        elif args.command == "analyze":
+            request = json.loads(args.request.read_bytes())
+            result = analyze(Bm25Index.from_corpus(args.corpus, args.analyzer), request)
         elif args.command == "ask":
             result = _ask(args)
         elif args.command == "evaluate":

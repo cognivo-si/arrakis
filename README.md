@@ -17,6 +17,7 @@ make check     # lint, format check, type check, tests
 | --- | --- |
 | `src/huquqim_ml/corpus/` | Capture a lex.uz slice, build a corpus from it, verify it |
 | `src/huquqim_ml/retrieval/` | BM25 ranking over a corpus's `search.jsonl` |
+| `src/huquqim_ml/analyze/` | Classify questions, extract fact mentions, and return ranked provisions through the CLI |
 | `src/huquqim_ml/generate/` | Build `GenerateRequest` payloads from a corpus and BM25 hits |
 | `src/huquqim_ml/evaluation/` | Score labeled cases: retrieval coverage, outcomes, gates, report |
 | `src/huquqim_ml/contracts/` | JSON Schemas shared with the full-stack project |
@@ -94,6 +95,30 @@ The same 11 draft questions on the 2,183-article `core` corpus, with retrieval o
 | `core` | `suffix` | 0.29 | 0.86 | 0.86 | 0.00 |
 
 Most competing hits come from other chapters of the Labor Code. Off-topic questions now match the related acts, such as the car question matching consumer-rights law and the custody question matching the Family Code. Results on the 29-article corpus therefore overstate retrieval quality.
+
+### Analyze a question
+
+`analyze` accepts an `AnalyzeRequest` JSON file and returns BM25 candidates as provision IDs and scores. For a local corpus, set `release_id` to `dev-` followed by the full `corpus_manifest_sha256` from `search`. A request for another release fails with `RELEASE_UNAVAILABLE`.
+
+```json
+{
+  "request_id": "example-1",
+  "release_id": "dev-<corpus_manifest_sha256>",
+  "question": "Ish haqi qachon to‘lanadi?",
+  "locale": "uz_latn",
+  "facts": []
+}
+```
+
+```bash
+uv run python -m huquqim_ml.cli analyze "$CORPUS" request.json
+```
+
+The optional request field `top_k` accepts 1–20 and defaults to 10. With no matching terms the candidate list is empty.
+
+Analyze classifies the question independently of retrieval using a development phrase list in Uzbek Latin, Uzbek Cyrillic and Russian. For example, “Oyligimning bir qismi tushdi” returns `wages` for both journey and domain. “Как узнать о пособии?” returns journey `other` and domain `benefits`. Unknown or mixed topics return `other`, with an explicit criminal cue taking precedence for the domain. Recognized follow-ups such as “Какие документы нужны?” can inherit the latest user turn’s domain. Only the current question determines the journey and the BM25 query.
+
+Analyze also suggests facts from explicit statements in the current question. In `🙂 qisman to‘landi`, the original characters at offsets `[2, 8)` spell `qisman`, the evidence for `payment_status=partial`. A payment period needs its own evidence. The phrase baseline recognizes seller type, whether a defect was reported, payment status, and explicitly identified ISO dates and periods. It omits fields already supplied (including `null`) and conflicting values. These suggestions require user confirmation. Classification and extraction have synthetic regression coverage. Precision and recall on reviewed questions are unmeasured.
 
 ### Generate contract
 

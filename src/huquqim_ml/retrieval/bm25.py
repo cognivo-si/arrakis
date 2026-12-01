@@ -80,8 +80,10 @@ class Bm25Index:
     def _analyze(self, text: str) -> list[str]:
         return [self._term(token) for token in tokenize(text)]
 
-    def search(self, query: str, top_k: int = DEFAULT_TOP_K) -> list[Hit]:
-        """Return up to ``top_k`` provisions sharing at least one term with ``query``."""
+    def search(
+        self, query: str, top_k: int = DEFAULT_TOP_K, *, round_scores: bool = True
+    ) -> list[Hit]:
+        """Rank by full precision. By default display scores rounded to six decimal places."""
         if top_k < 1:
             raise ValueError("top_k must be at least 1")
         query_terms = [term for term in dict.fromkeys(self._analyze(query)) if term in self._idf]
@@ -97,7 +99,7 @@ class Bm25Index:
                 scores[pid] = score
         ranked = sorted(scores.items(), key=lambda item: (-item[1], item[0]))[:top_k]
         return [
-            Hit(rank, pid, self._locators.get(pid, ""), round(score, 6))
+            Hit(rank, pid, self._locators.get(pid, ""), round(score, 6) if round_scores else score)
             for rank, (pid, score) in enumerate(ranked, start=1)
         ]
 

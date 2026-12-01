@@ -28,6 +28,9 @@ def test_score_matches_the_bm25_formula() -> None:
     (hit,) = index.search("haqi")
     assert hit.provision_version_id == "a"
     assert hit.score == round(math.log(2), 6)
+    (unrounded,) = index.search("haqi", round_scores=False)
+    assert unrounded.provision_version_id == hit.provision_version_id
+    assert unrounded.score == math.log(2)
 
 
 def test_rare_terms_outrank_common_ones() -> None:
