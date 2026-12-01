@@ -1,5 +1,6 @@
 import asyncio
 import json
+import logging
 from pathlib import Path
 
 import httpx
@@ -47,9 +48,11 @@ def model_reply() -> str:
 
 
 def test_generate_preserves_wire_contract_and_skips_model_for_empty_evidence(
-    index: ReleaseIndex,
+    index: ReleaseIndex, caplog: pytest.LogCaptureFixture
 ) -> None:
+    caplog.set_level(logging.INFO, logger="uvicorn.error")
     calls: list[httpx.Request] = []
+    correlation_ids: list[str] = []
 
     def complete(request: httpx.Request) -> httpx.Response:
         calls.append(request)
@@ -72,6 +75,7 @@ def test_generate_preserves_wire_contract_and_skips_model_for_empty_evidence(
                 result = await client.post(ENDPOINT, json=REQUEST)
                 assert result.status_code == 200
                 assert result.headers["X-Prompt-Version"] == "generate-v2"
+                correlation_ids.append(result.headers["X-ML-Request-Id"])
                 assert result.json() == RESPONSE
                 Draft7Validator(definition("generate", "GenerateResponse")).validate(result.json())
                 (call,) = calls
@@ -100,6 +104,26 @@ def test_generate_preserves_wire_contract_and_skips_model_for_empty_evidence(
                 assert unavailable.json()["error"]["code"] == "MODEL_UNAVAILABLE"
 
     asyncio.run(run())
+
+    events = [
+        json.loads(record.getMessage())
+        for record in caplog.records
+        if record.name == "uvicorn.error.huquqim_ml"
+    ]
+    assert [event["status"] for event in events] == [200, 200, 422, 409, 401, 503]
+    first, empty = events[:2]
+    assert [first["correlation_id"]] == correlation_ids
+    assert first["returned_claim_count"] == len(RESPONSE["claims"])
+    assert first["abstained"] is False
+    assert empty["abstained"] is True and empty["returned_claim_count"] == 0
+    assert events[-1]["error_code"] == "MODEL_UNAVAILABLE"
+    for marker in (
+        REQUEST["question"],
+        REQUEST["request_id"],
+        RESPONSE["claims"][0]["text"],
+        TOKEN,
+    ):
+        assert marker not in caplog.text
 
 
 @pytest.mark.parametrize(

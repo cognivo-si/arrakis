@@ -195,6 +195,15 @@ accepts bodies up to 64 KiB, and admits four concurrent requests per process.
 It returns 409 for a release mismatch, 422 for invalid input, 413 for an oversized
 body, and 503 when busy or past the deadline.
 
+Analyze and Generate emit one `ml_request_completed` JSON message per handled
+request through Uvicorn's application logger. The event records status, error
+code, elapsed milliseconds, and the configured release. Analyze adds candidate
+count and retrieval revision. Generate adds the configured model and prompt
+revisions, returned claim count, and abstention. Go can match the response's
+`X-ML-Request-Id` header to the log's service-generated `correlation_id`.
+The event excludes question text, facts, passages, claims, caller request IDs,
+and credentials. Go owns citation verification and the final decision record.
+
 ### Generate contract
 
 `POST /internal/v1/generate` uses the same service token and release ID as Analyze.
