@@ -277,7 +277,11 @@ LM Studio caches prompts it has already read. Rerunning the same cases therefore
 
 ### Running on a GPU server
 
-The development Mac cannot meet the 10-second latency gate. Latency and the full evaluation run on a GPU server with [vLLM](https://docs.vllm.ai/), using the same commands with `--server vllm`. Each preset switches off Qwen3.5's thinking step in the way its server expects:
+The lab run uses the frozen `core` benchmark and the pinned text-only BF16
+Qwen3.5 9B checkpoint. Start with an assigned Linux NVIDIA GPU with at least 24
+GiB of available VRAM and a compatible driver. Confirm the GPU and available
+memory before provisioning the model. [Qwen3.5 9B model card](https://huggingface.co/Qwen/Qwen3.5-9B)
+and [vLLM GPU installation](https://docs.vllm.ai/en/stable/getting_started/installation/gpu/).
 
 | `--server` | Extra request fields |
 | --- | --- |
@@ -285,33 +289,82 @@ The development Mac cannot meet the 10-second latency gate. Latency and the full
 | `vllm` | `chat_template_kwargs: {"enable_thinking": false}` |
 | `generic` | none |
 
-A person runs these steps on the server, not an agent. Send back the `report.json` and `cases.jsonl` from step 5, the `ask` output from step 4, and the model name and revision.
+1. Clone the repository and install the project in its own Python 3.12 environment.
+   The commit below is the benchmark baseline.
 
-1. **Install.** You need Linux, an NVIDIA GPU with at least 24 GB of memory for the 9B model in bfloat16, Python 3.12, and uv.
    ```bash
-   git clone https://github.com/cognivo-ai/arrakis.git && cd arrakis && make install
-   uv pip install vllm
+   git clone https://github.com/cognivo-ai/arrakis.git
+   cd arrakis
+   git checkout --detach 3cd9ba586605f95aa13829a3d0c726ab919f3c8e
+   uv sync --locked --python 3.12 --extra parquet --group dev
+   mkdir -p data/core data/lab-runs
    ```
-2. **Copy the corpus and verify it.** Corpora are not in Git.
-   ```bash
-   rsync -a <mac>:huquqim-ai-data/lexuz/core/sha256-6a8afa34…/ corpus/core/
-   uv run python -m huquqim_ml.cli verify corpus/core    # prints the manifest; an error means a bad copy
-   ```
-3. **Start vLLM** with the same Qwen3.5 9B model as in development, and record its exact revision. Prompts reach about 8,000 tokens and replies up to 2,048.
-   ```bash
-   uv run vllm serve <qwen3.5-9b model id> --port 8000 --max-model-len 16384
-   curl -s localhost:8000/v1/models    # lists the model once it is ready
-   ```
-4. **Run one question.** Expect `"invalid": null`, an `outcome`, and `seconds`. If `invalid` is `"invalid_json"`, the thinking step was not switched off, so check `--server vllm`.
-   ```bash
-   uv run python -m huquqim_ml.cli ask corpus/core "Ish haqi qancha muddatda to'lanadi?" \
-     --server vllm --base-url http://localhost:8000/v1 --model <qwen3.5-9b model id>
-   ```
-5. **Evaluate.** The output folder must not already exist.
-   ```bash
-   uv run python -m huquqim_ml.cli evaluate corpus/core cases.jsonl runs/core-vllm \
-     --server vllm --base-url http://localhost:8000/v1 --model <qwen3.5-9b model id>
-   ```
-   In `report.json`, check `invalid_replies` (should be 0), `first_token_seconds` (prompt reading), `latency_seconds.p95` against the 10-second gate, and `lineage.server`, which should be `"vllm"`.
 
-vLLM also caches prompt prefixes by default, so a repeated run of the same cases shows shorter first-token times than new questions would. Report the first run.
+2. Copy the retained `core` archive to the lab using the transfer method the TA
+   provides. The archive contains the four files from the prepared corpus root.
+   Place `core-6a8afa34.tar.gz` in `data/`. Extract and verify it, then run the
+   development split on CPU. Expect four cases, including three answerable cases
+   with full evidence at rank five. The run directory names below must be new.
+
+   ```bash
+   tar -xzf data/core-6a8afa34.tar.gz -C data/core
+   uv run --locked python -m huquqim_ml.cli verify data/core
+
+   BENCH=tests/fixtures/core_benchmark
+   uv run --locked python -m huquqim_ml.cli evaluate data/core "$BENCH/cases.jsonl" \
+     data/lab-runs/dev-cpu --benchmark "$BENCH" --split dev --retrieval-only --analyzer exact
+   ```
+
+3. Install vLLM in a separate environment so the project keeps its locked
+   dependencies. Record the GPU, driver, and installed vLLM version. The serving
+   command binds to loopback and disables prefix caching for this measurement.
+   The served model name includes the exact weights revision so the evaluator
+   records it. [vLLM serving options](https://docs.vllm.ai/en/stable/cli/serve/).
+
+   ```bash
+   nvidia-smi --query-gpu=name,memory.total,memory.free,driver_version --format=csv \
+     > data/lab-runs/gpu.csv
+   uv venv --python 3.12 data/vllm-venv
+   uv pip install --python data/vllm-venv/bin/python --torch-backend=auto 'vllm==0.34.0'
+   data/vllm-venv/bin/vllm --version > data/lab-runs/vllm-version.txt
+
+   MODEL=Qwen/Qwen3.5-9B
+   MODEL_REV=c202236235762e1c871ad0ccb60c8ee5ba337b9a
+   data/vllm-venv/bin/vllm serve "$MODEL" --revision "$MODEL_REV" \
+     --tokenizer-revision "$MODEL_REV" --served-model-name "$MODEL@$MODEL_REV" \
+     --host 127.0.0.1 --port 8000 --dtype bfloat16 --language-model-only \
+     --max-model-len 16384 --max-num-seqs 2 --disable-prefix-caching --reasoning-parser qwen3
+   ```
+
+4. From another terminal in the repository root, check the model is serving and
+   run one grounded question. Save the response. Look for `invalid: null` and
+   inspect the outcome and kept citations before running the benchmark.
+
+   ```bash
+   MODEL=Qwen/Qwen3.5-9B
+   MODEL_REV=c202236235762e1c871ad0ccb60c8ee5ba337b9a
+   BASE_URL=http://127.0.0.1:8000/v1
+   curl -fsS "$BASE_URL/models" > data/lab-runs/models.json
+   uv run --locked python -m huquqim_ml.cli ask data/core \
+     "Mehnat kodeksining 253-moddasida ish haqi toʻlash muddatlari qanday belgilangan?" \
+     --server vllm --base-url "$BASE_URL" --model "$MODEL@$MODEL_REV" \
+     --top-k 8 > data/lab-runs/ask.json
+   ```
+
+5. In the same terminal, run the frozen development split against vLLM. Replace
+   the hardware description with the assigned GPU and VRAM from the lab.
+
+   ```bash
+   BENCH=tests/fixtures/core_benchmark
+   GPU_DESCRIPTION='assigned GPU model and VRAM'
+   uv run --locked python -m huquqim_ml.cli evaluate data/core "$BENCH/cases.jsonl" \
+     data/lab-runs/dev-vllm --benchmark "$BENCH" --split dev --hardware "$GPU_DESCRIPTION" \
+     --server vllm --base-url "$BASE_URL" --model "$MODEL@$MODEL_REV" --analyzer exact --top-k 8
+   ```
+
+Return `gpu.csv`, `vllm-version.txt`, `models.json`, `ask.json`, and the
+`report.json` and `cases.jsonl` files from `dev-vllm`. Inspect the model revision,
+input digests, invalid replies, error counts, first-token latency, and model-call
+p95 in the report. The seven-case benchmark is synthetic and unreviewed. Use this
+run to confirm the model path and collect diagnostic timing. Measure Go-to-service
+latency and reviewed answer quality separately before applying launch gates.
