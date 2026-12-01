@@ -1,13 +1,17 @@
 """Private HTTP interface for Go to call Analyze and Generate."""
 
 import json
+import logging
 import os
 import re
 from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import asynccontextmanager
+from dataclasses import dataclass
 from hmac import compare_digest
 from pathlib import Path
-from typing import Any
+from time import perf_counter
+from typing import Any, Literal
+from uuid import uuid4
 
 import httpx
 from anyio import (
@@ -34,23 +38,41 @@ MAX_GENERATE_BODY_BYTES = 1024 * 1024
 GENERATE_TIMEOUT_MS = 8000
 MAX_CONCURRENT_GENERATIONS = 2
 _TIMEOUT_HEADER = "x-request-timeout-ms"
+# Use Uvicorn's application stream even when its access log is disabled.
+_REQUEST_LOGGER = logging.getLogger("uvicorn.error.huquqim_ml")
 
 
-def _error(status: int, code: str, message: str, request_id: str = "unknown") -> JSONResponse:
+@dataclass(frozen=True)
+class _RequestResult:
+    response: Response
+    error_code: str | None = None
+    candidate_count: int | None = None
+    returned_claim_count: int | None = None
+    abstained: bool | None = None
+
+
+def _error(status: int, code: str, message: str, request_id: str = "unknown") -> _RequestResult:
     headers = {"WWW-Authenticate": "Bearer"} if status == 401 else None
-    return JSONResponse(
-        {"request_id": request_id, "error": {"code": code, "message": message}},
-        status_code=status,
-        headers=headers,
+    return _RequestResult(
+        JSONResponse(
+            {"request_id": request_id, "error": {"code": code, "message": message}},
+            status_code=status,
+            headers=headers,
+        ),
+        error_code=code,
     )
 
 
-async def _read_body(request: Request, limit: int) -> bytearray | Response:
+def _disconnected() -> _RequestResult:
+    return _RequestResult(Response(status_code=499), error_code="CLIENT_DISCONNECTED")
+
+
+async def _read_body(request: Request, limit: int) -> bytearray | _RequestResult:
     body = bytearray()
     while True:
         message = await request.receive()
         if message["type"] == "http.disconnect":
-            return Response(status_code=499)
+            return _disconnected()
         chunk = message.get("body", b"")
         if len(body) + len(chunk) > limit:
             return _error(413, "REQUEST_TOO_LARGE", f"Request body exceeds {limit} bytes")
@@ -59,7 +81,7 @@ async def _read_body(request: Request, limit: int) -> bytearray | Response:
             return body
 
 
-def _score_request(index: ReleaseIndex, payload: dict[str, Any], request_id: str) -> JSONResponse:
+def _score_request(index: ReleaseIndex, payload: dict[str, Any], request_id: str) -> _RequestResult:
     from_thread.check_cancelled()
     try:
         result = analyze(index, payload, checkpoint=from_thread.check_cancelled)
@@ -68,7 +90,7 @@ def _score_request(index: ReleaseIndex, payload: dict[str, Any], request_id: str
     except ReleaseUnavailable:
         return _error(409, "RELEASE_UNAVAILABLE", "Requested release is unavailable", request_id)
     from_thread.check_cancelled()
-    return JSONResponse(result)
+    return _RequestResult(JSONResponse(result), candidate_count=len(result["candidates"]))
 
 
 def create_app(
@@ -96,9 +118,9 @@ def create_app(
         return scheme.lower() == "bearer" and compare_digest(supplied.encode("utf-8"), token)
 
     @app.get("/readyz")
-    async def ready(request: Request) -> JSONResponse:
+    async def ready(request: Request) -> Response:
         if not authorized(request):
-            return _error(401, "UNAUTHORIZED", "Service credentials required")
+            return _error(401, "UNAUTHORIZED", "Service credentials required").response
         return JSONResponse(
             {"releases": [{"release_id": index.release_id, "retrieval_revision": index.revision}]}
         )
@@ -108,8 +130,8 @@ def create_app(
         slots: CapacityLimiter,
         timeout_ms: int,
         body_limit: int,
-        handler: Callable[[dict[str, Any], str], Awaitable[JSONResponse]],
-    ) -> Response:
+        handler: Callable[[dict[str, Any], str], Awaitable[_RequestResult]],
+    ) -> _RequestResult:
         if not authorized(request):
             return _error(401, "UNAUTHORIZED", "Service credentials required")
         budget = request.headers.get(_TIMEOUT_HEADER, str(timeout_ms))
@@ -124,7 +146,7 @@ def create_app(
         try:
             with fail_after(seconds):
                 received = await _read_body(request, body_limit)
-                if isinstance(received, Response):
+                if isinstance(received, _RequestResult):
                     return received
                 try:
                     payload = json.loads(received.decode("utf-8"))
@@ -152,17 +174,52 @@ def create_app(
                     finally:
                         tasks.cancel_scope.cancel()
                 await checkpoint()
-                return result if result is not None else Response(status_code=499)
+                return result if result is not None else _disconnected()
         except TimeoutError:
             return _error(503, "DEADLINE_EXCEEDED", "Request deadline exceeded", request_id)
         finally:
             slots.release()
 
-    async def analyze_payload(payload: dict[str, Any], request_id: str) -> JSONResponse:
+    async def observe(
+        operation: Literal["analyze", "generate"], call: Awaitable[_RequestResult]
+    ) -> Response:
+        started = perf_counter()
+        correlation_id = uuid4().hex
+
+        def log_result(result: _RequestResult | None, level: int) -> None:
+            event = {
+                "event": "ml_request_completed",
+                "operation": operation,
+                "correlation_id": correlation_id,
+                "release_id": index.release_id,
+                "status": result.response.status_code if result else 500,
+                "error_code": result.error_code if result else "INTERNAL_ERROR",
+                "duration_ms": round((perf_counter() - started) * 1000, 3),
+            }
+            if operation == "analyze":
+                event["retrieval_revision"] = index.revision
+                event["candidate_count"] = result.candidate_count if result else None
+            else:
+                event["prompt_version"] = PROMPT_VERSION
+                event["model_revision"] = model.revision if model else None
+                event["returned_claim_count"] = result.returned_claim_count if result else None
+                event["abstained"] = result.abstained if result else None
+            _REQUEST_LOGGER.log(level, "%s", json.dumps(event))
+
+        try:
+            result = await call
+        except Exception:
+            log_result(None, logging.ERROR)
+            raise
+        log_result(result, logging.WARNING if result.response.status_code >= 500 else logging.INFO)
+        result.response.headers["X-ML-Request-Id"] = correlation_id
+        return result.response
+
+    async def analyze_payload(payload: dict[str, Any], request_id: str) -> _RequestResult:
         # Keep the slot until the worker exits, including on disconnect.
         return await to_thread.run_sync(_score_request, index, payload, request_id)
 
-    async def generate_payload(payload: dict[str, Any], request_id: str) -> JSONResponse:
+    async def generate_payload(payload: dict[str, Any], request_id: str) -> _RequestResult:
         if not REQUEST_VALIDATOR.is_valid(payload):
             return _error(
                 422, "INVALID_REQUEST", "Request does not match GenerateRequest", request_id
@@ -179,18 +236,32 @@ def create_app(
             return _error(503, "DEADLINE_EXCEEDED", "Model request timed out", request_id)
         except httpx.HTTPError:
             return _error(503, "MODEL_UNAVAILABLE", "Generate backend is unavailable", request_id)
-        return JSONResponse(response, headers={"X-Prompt-Version": PROMPT_VERSION})
+        return _RequestResult(
+            JSONResponse(response, headers={"X-Prompt-Version": PROMPT_VERSION}),
+            returned_claim_count=len(response["claims"]),
+            abstained=response["abstain"],
+        )
 
     @app.post("/internal/v1/analyze")
     async def post_analyze(request: Request) -> Response:
-        return await handle_request(
-            request, analyze_slots, ANALYZE_TIMEOUT_MS, MAX_BODY_BYTES, analyze_payload
+        return await observe(
+            "analyze",
+            handle_request(
+                request, analyze_slots, ANALYZE_TIMEOUT_MS, MAX_BODY_BYTES, analyze_payload
+            ),
         )
 
     @app.post("/internal/v1/generate")
     async def post_generate(request: Request) -> Response:
-        return await handle_request(
-            request, generate_slots, GENERATE_TIMEOUT_MS, MAX_GENERATE_BODY_BYTES, generate_payload
+        return await observe(
+            "generate",
+            handle_request(
+                request,
+                generate_slots,
+                GENERATE_TIMEOUT_MS,
+                MAX_GENERATE_BODY_BYTES,
+                generate_payload,
+            ),
         )
 
     return app
