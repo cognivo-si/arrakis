@@ -140,6 +140,7 @@ def test_retrieval_only_scores_coverage(corpus: Path) -> None:
     assert summary["retrieval"]["coverage@5"] == {"value": 0.6667, "n": 3}
     assert summary["retrieval"]["no_hits_when_unanswerable"] == {"value": 1.0, "n": 1}
     assert "generation" not in summary
+    assert "analysis" not in summary
     assert run.warmup_seconds is None
 
 
@@ -233,3 +234,64 @@ def test_cli_evaluate_retrieval_only_records_lineage(
     assert lineage["retrieval"] == {"method": "bm25", "analyzer": "exact", "top_k": 8}
     assert set(lineage["source"]) == {"commit", "dirty"}
     assert report["summary"]["retrieval"]["coverage@1"] == {"value": 1.0, "n": 1}
+    assert "analysis" not in json.loads((tmp_path / "out" / "cases.jsonl").read_bytes())
+
+
+def test_cli_scores_draft_analyze_examples(corpus: Path, tmp_path: Path) -> None:
+    examples = Path(__file__).parents[1] / "fixtures" / "eval_analyze.jsonl"
+    out = tmp_path / "out"
+    main(["evaluate", str(corpus), str(examples), str(out), "--retrieval-only"])
+    report = json.loads((out / "report.json").read_bytes())
+    assert report["summary"]["reviewed_cases"] == 0
+    assert "unreviewed" in report["warning"]
+    metrics = report["summary"]["analysis"]
+    assert metrics["journey_accuracy"] == metrics["domain_accuracy"] == {"value": 1.0, "n": 4}
+    assert metrics["mentions"]["labeled_cases"] == 4
+    assert metrics["mentions"]["recall"]["n"] == 2
+    first = json.loads((out / "cases.jsonl").read_bytes().splitlines()[0])["analysis"]
+    assert (
+        first["predicted"]["mentions"]
+        == first["expected"]["mentions"]
+        == [{"field": "payment_status", "value": "partial", "start": 2, "end": 8}]
+    )
+
+
+def test_analysis_denominators_and_wrong_span(corpus: Path, tmp_path: Path) -> None:
+    question = "🙂 qisman to‘landi"
+    span = {"field": "payment_status", "value": "partial", "start": 2, "end": len(question)}
+    labels = [
+        {"journey": "wages", "mentions": [span]},
+        {"mentions": []},
+        {"domain": "other"},
+    ]
+    path = write_cases(
+        tmp_path / "cases.jsonl",
+        *(
+            case(str(i), question, "limited", analysis={"expected": gold})
+            for i, gold in enumerate(labels)
+        ),
+        case("legacy", question, "limited"),
+    )
+    run = evaluate(corpus, load_cases(path)[0])
+    metrics = summarize(run.results)["analysis"]
+    assert metrics["cases"] == 3
+    assert metrics["domain_accuracy"] == {"value": 1.0, "n": 1}
+    assert metrics["journey_accuracy"] == {"value": 0.0, "n": 1}
+    assert metrics["by_journey"]["wages"]["recall"] == {"value": 0.0, "n": 1}
+    assert metrics["by_journey"]["wages"]["precision"] == {"value": None, "n": 0}
+    assert metrics["mentions"] == {
+        "labeled_cases": 2,
+        "exact_matches": 0,
+        "precision": {"value": 0.0, "n": 2},
+        "recall": {"value": 0.0, "n": 1},
+    }
+
+
+@pytest.mark.parametrize("changes", [{"end": 30}, {"end": 2}, {"start": -1}, {"value": "unknown"}])
+def test_rejects_invalid_analysis_labels(tmp_path: Path, changes: dict[str, Any]) -> None:
+    mention = {"field": "payment_status", "value": "partial", "start": 2, "end": 8} | changes
+    row = case(
+        "invalid", "🙂 qisman to‘landi", "limited", analysis={"expected": {"mentions": [mention]}}
+    )
+    with pytest.raises(ValueError, match="line 1"):
+        load_cases(write_cases(tmp_path / "cases.jsonl", row))

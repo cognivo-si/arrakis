@@ -13,6 +13,29 @@
     "reviewed_by"
   ],
   "properties": {
+    "analysis": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["expected"],
+      "properties": {
+        "history": {"$ref": "analyze.schema.json#/definitions/AnalyzeRequest/properties/history"},
+        "facts": {"$ref": "analyze.schema.json#/definitions/AnalyzeRequest/properties/facts"},
+        "expected": {
+          "type": "object",
+          "additionalProperties": false,
+          "minProperties": 1,
+          "properties": {
+            "journey": {"$ref": "analyze.schema.json#/definitions/AnalyzeResponse/properties/journey"},
+            "domain": {"$ref": "analyze.schema.json#/definitions/Domain"},
+            "mentions": {
+              "type": "array",
+              "uniqueItems": true,
+              "items": {"$ref": "analyze.schema.json#/definitions/Mention"}
+            }
+          }
+        }
+      }
+    },
     "id": {
       "type": "string",
       "pattern": "^[A-Za-z0-9._-]{1,64}$"

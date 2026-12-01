@@ -9,6 +9,7 @@ from pathlib import Path
 from typing import Any
 
 from huquqim_ml.common.io import json_line, json_lines, write_new_directory
+from huquqim_ml.evaluation.analysis import summarize_analysis
 from huquqim_ml.evaluation.run import CaseResult, EvaluationRun
 
 REPORT_SCHEMA_VERSION = "1"
@@ -36,6 +37,9 @@ def summarize(results: Sequence[CaseResult], warmup_seconds: float | None = None
     summary["retrieval"]["no_hits_when_unanswerable"] = _rate(
         [r for r in results if r.expected_outcome != "answer"], lambda r: not r.retrieved
     )
+    analysis = [r.analysis for r in results if r.analysis is not None]
+    if analysis:
+        summary["analysis"] = summarize_analysis(analysis)
     if not with_model:
         return summary
 
@@ -97,10 +101,17 @@ def write_report(output: Path, run: EvaluationRun, lineage: dict[str, Any]) -> d
         output,
         {
             "report.json": json_line(report),
-            "cases.jsonl": json_lines(asdict(r) for r in run.results),
+            "cases.jsonl": json_lines(_case_row(r) for r in run.results),
         },
     )
     return report
+
+
+def _case_row(result: CaseResult) -> dict[str, Any]:
+    row = asdict(result)
+    if result.analysis is None:
+        del row["analysis"]
+    return row
 
 
 def source_revision(repository: Path) -> dict[str, Any]:

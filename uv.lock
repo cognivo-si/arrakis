@@ -94,6 +94,7 @@ version = "0.1.0"
 source = { editable = "." }
 dependencies = [
     { name = "jsonschema" },
+    { name = "referencing" },
 ]
 
 [package.optional-dependencies]
@@ -112,6 +113,7 @@ dev = [
 requires-dist = [
     { name = "jsonschema", specifier = ">=4.23" },
     { name = "pyarrow", marker = "extra == 'parquet'", specifier = ">=26.0.1" },
+    { name = "referencing", specifier = ">=0.28.4" },
 ]
 provides-extras = ["parquet"]
 
