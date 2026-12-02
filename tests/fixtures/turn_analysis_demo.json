@@ -1,0 +1,477 @@
+{
+  "reviewed_by": null,
+  "note": "Uzbek Cyrillic and Russian wording are unreviewed drafts.",
+  "examples": [
+    {
+      "turn": {
+        "turn_id": "w-latn-1",
+        "question": "Oktabr oyligimning yarmini oldim.",
+        "answer_locale": "uz_latn",
+        "scopes": [],
+        "active_scope_id": null,
+        "pending_question": null,
+        "confirmed_facts": []
+      },
+      "expected": {
+        "journey": "wages",
+        "input_language": {
+          "language": "uz",
+          "script": "Latn",
+          "uncertain": false
+        },
+        "proposed_scopes": [
+          {
+            "scope_id": "new:w-latn-1:pay_period:1",
+            "kind": "pay_period"
+          }
+        ],
+        "fact_proposals": [
+          {
+            "field": "payment_month",
+            "value": 10,
+            "start": 0,
+            "end": 6,
+            "scope_id": "new:w-latn-1:pay_period:1",
+            "kind": "new"
+          },
+          {
+            "field": "payment_status",
+            "value": "partial",
+            "start": 19,
+            "end": 32,
+            "scope_id": "new:w-latn-1:pay_period:1",
+            "kind": "new"
+          }
+        ],
+        "risk_cues": []
+      },
+      "fact_evidence": [
+        "Oktabr",
+        "yarmini oldim"
+      ]
+    },
+    {
+      "turn": {
+        "turn_id": "w-cyrl-1",
+        "question": "Октябр ойлигимнинг ярмини олдим.",
+        "answer_locale": "uz_cyrl",
+        "scopes": [],
+        "active_scope_id": null,
+        "pending_question": null,
+        "confirmed_facts": []
+      },
+      "expected": {
+        "journey": "wages",
+        "input_language": {
+          "language": "uz",
+          "script": "Cyrl",
+          "uncertain": false
+        },
+        "proposed_scopes": [
+          {
+            "scope_id": "new:w-cyrl-1:pay_period:1",
+            "kind": "pay_period"
+          }
+        ],
+        "fact_proposals": [
+          {
+            "field": "payment_month",
+            "value": 10,
+            "start": 0,
+            "end": 6,
+            "scope_id": "new:w-cyrl-1:pay_period:1",
+            "kind": "new"
+          },
+          {
+            "field": "payment_status",
+            "value": "partial",
+            "start": 19,
+            "end": 31,
+            "scope_id": "new:w-cyrl-1:pay_period:1",
+            "kind": "new"
+          }
+        ],
+        "risk_cues": []
+      },
+      "fact_evidence": [
+        "Октябр",
+        "ярмини олдим"
+      ]
+    },
+    {
+      "turn": {
+        "turn_id": "w-ru-1",
+        "question": "Мне выплатили только половину зарплаты за октябрь.",
+        "answer_locale": "ru",
+        "scopes": [],
+        "active_scope_id": null,
+        "pending_question": null,
+        "confirmed_facts": []
+      },
+      "expected": {
+        "journey": "wages",
+        "input_language": {
+          "language": "ru",
+          "script": "Cyrl",
+          "uncertain": false
+        },
+        "proposed_scopes": [
+          {
+            "scope_id": "new:w-ru-1:pay_period:1",
+            "kind": "pay_period"
+          }
+        ],
+        "fact_proposals": [
+          {
+            "field": "payment_status",
+            "value": "partial",
+            "start": 4,
+            "end": 29,
+            "scope_id": "new:w-ru-1:pay_period:1",
+            "kind": "new"
+          },
+          {
+            "field": "payment_month",
+            "value": 10,
+            "start": 42,
+            "end": 49,
+            "scope_id": "new:w-ru-1:pay_period:1",
+            "kind": "new"
+          }
+        ],
+        "risk_cues": []
+      },
+      "fact_evidence": [
+        "выплатили только половину",
+        "октябрь"
+      ]
+    },
+    {
+      "turn": {
+        "turn_id": "w-latn-2",
+        "question": "2026.",
+        "answer_locale": "uz_latn",
+        "scopes": [
+          {
+            "scope_id": "w-latn-scope",
+            "kind": "pay_period"
+          }
+        ],
+        "active_scope_id": "w-latn-scope",
+        "pending_question": {
+          "question_id": "w-latn-q2",
+          "field": "payment_year",
+          "scope_id": "w-latn-scope"
+        },
+        "confirmed_facts": [
+          {
+            "field": "payment_month",
+            "value": 10,
+            "scope_id": "w-latn-scope"
+          },
+          {
+            "field": "payment_status",
+            "value": "partial",
+            "scope_id": "w-latn-scope"
+          }
+        ]
+      },
+      "expected": {
+        "journey": "wages",
+        "input_language": {
+          "language": "und",
+          "script": "none",
+          "uncertain": true
+        },
+        "proposed_scopes": [],
+        "fact_proposals": [
+          {
+            "field": "payment_year",
+            "value": 2026,
+            "start": 0,
+            "end": 4,
+            "scope_id": "w-latn-scope",
+            "kind": "answer_to_pending"
+          }
+        ],
+        "risk_cues": []
+      },
+      "fact_evidence": [
+        "2026"
+      ]
+    },
+    {
+      "turn": {
+        "turn_id": "w-cyrl-2",
+        "question": "2026.",
+        "answer_locale": "uz_cyrl",
+        "scopes": [
+          {
+            "scope_id": "w-cyrl-scope",
+            "kind": "pay_period"
+          }
+        ],
+        "active_scope_id": "w-cyrl-scope",
+        "pending_question": {
+          "question_id": "w-cyrl-q2",
+          "field": "payment_year",
+          "scope_id": "w-cyrl-scope"
+        },
+        "confirmed_facts": [
+          {
+            "field": "payment_month",
+            "value": 10,
+            "scope_id": "w-cyrl-scope"
+          },
+          {
+            "field": "payment_status",
+            "value": "partial",
+            "scope_id": "w-cyrl-scope"
+          }
+        ]
+      },
+      "expected": {
+        "journey": "wages",
+        "input_language": {
+          "language": "und",
+          "script": "none",
+          "uncertain": true
+        },
+        "proposed_scopes": [],
+        "fact_proposals": [
+          {
+            "field": "payment_year",
+            "value": 2026,
+            "start": 0,
+            "end": 4,
+            "scope_id": "w-cyrl-scope",
+            "kind": "answer_to_pending"
+          }
+        ],
+        "risk_cues": []
+      },
+      "fact_evidence": [
+        "2026"
+      ]
+    },
+    {
+      "turn": {
+        "turn_id": "w-ru-2",
+        "question": "2026.",
+        "answer_locale": "ru",
+        "scopes": [
+          {
+            "scope_id": "w-ru-scope",
+            "kind": "pay_period"
+          }
+        ],
+        "active_scope_id": "w-ru-scope",
+        "pending_question": {
+          "question_id": "w-ru-q2",
+          "field": "payment_year",
+          "scope_id": "w-ru-scope"
+        },
+        "confirmed_facts": [
+          {
+            "field": "payment_month",
+            "value": 10,
+            "scope_id": "w-ru-scope"
+          },
+          {
+            "field": "payment_status",
+            "value": "partial",
+            "scope_id": "w-ru-scope"
+          }
+        ]
+      },
+      "expected": {
+        "journey": "wages",
+        "input_language": {
+          "language": "und",
+          "script": "none",
+          "uncertain": true
+        },
+        "proposed_scopes": [],
+        "fact_proposals": [
+          {
+            "field": "payment_year",
+            "value": 2026,
+            "start": 0,
+            "end": 4,
+            "scope_id": "w-ru-scope",
+            "kind": "answer_to_pending"
+          }
+        ],
+        "risk_cues": []
+      },
+      "fact_evidence": [
+        "2026"
+      ]
+    },
+    {
+      "turn": {
+        "turn_id": "w-latn-3",
+        "question": "Qolganini ham hozir to‘lashdi.",
+        "answer_locale": "uz_latn",
+        "scopes": [
+          {
+            "scope_id": "w-latn-scope",
+            "kind": "pay_period"
+          }
+        ],
+        "active_scope_id": "w-latn-scope",
+        "pending_question": null,
+        "confirmed_facts": [
+          {
+            "field": "payment_month",
+            "value": 10,
+            "scope_id": "w-latn-scope"
+          },
+          {
+            "field": "payment_status",
+            "value": "partial",
+            "scope_id": "w-latn-scope"
+          },
+          {
+            "field": "payment_year",
+            "value": 2026,
+            "scope_id": "w-latn-scope"
+          }
+        ]
+      },
+      "expected": {
+        "journey": "wages",
+        "input_language": {
+          "language": "uz",
+          "script": "Latn",
+          "uncertain": false
+        },
+        "proposed_scopes": [],
+        "fact_proposals": [
+          {
+            "field": "payment_status",
+            "value": "full",
+            "start": 0,
+            "end": 29,
+            "scope_id": "w-latn-scope",
+            "kind": "correction"
+          }
+        ],
+        "risk_cues": []
+      },
+      "fact_evidence": [
+        "Qolganini ham hozir to‘lashdi"
+      ]
+    },
+    {
+      "turn": {
+        "turn_id": "w-cyrl-3",
+        "question": "Қолганини ҳам ҳозир тўлашди.",
+        "answer_locale": "uz_cyrl",
+        "scopes": [
+          {
+            "scope_id": "w-cyrl-scope",
+            "kind": "pay_period"
+          }
+        ],
+        "active_scope_id": "w-cyrl-scope",
+        "pending_question": null,
+        "confirmed_facts": [
+          {
+            "field": "payment_month",
+            "value": 10,
+            "scope_id": "w-cyrl-scope"
+          },
+          {
+            "field": "payment_status",
+            "value": "partial",
+            "scope_id": "w-cyrl-scope"
+          },
+          {
+            "field": "payment_year",
+            "value": 2026,
+            "scope_id": "w-cyrl-scope"
+          }
+        ]
+      },
+      "expected": {
+        "journey": "wages",
+        "input_language": {
+          "language": "uz",
+          "script": "Cyrl",
+          "uncertain": false
+        },
+        "proposed_scopes": [],
+        "fact_proposals": [
+          {
+            "field": "payment_status",
+            "value": "full",
+            "start": 0,
+            "end": 27,
+            "scope_id": "w-cyrl-scope",
+            "kind": "correction"
+          }
+        ],
+        "risk_cues": []
+      },
+      "fact_evidence": [
+        "Қолганини ҳам ҳозир тўлашди"
+      ]
+    },
+    {
+      "turn": {
+        "turn_id": "w-ru-3",
+        "question": "Остальное тоже уже выплатили.",
+        "answer_locale": "ru",
+        "scopes": [
+          {
+            "scope_id": "w-ru-scope",
+            "kind": "pay_period"
+          }
+        ],
+        "active_scope_id": "w-ru-scope",
+        "pending_question": null,
+        "confirmed_facts": [
+          {
+            "field": "payment_month",
+            "value": 10,
+            "scope_id": "w-ru-scope"
+          },
+          {
+            "field": "payment_status",
+            "value": "partial",
+            "scope_id": "w-ru-scope"
+          },
+          {
+            "field": "payment_year",
+            "value": 2026,
+            "scope_id": "w-ru-scope"
+          }
+        ]
+      },
+      "expected": {
+        "journey": "wages",
+        "input_language": {
+          "language": "ru",
+          "script": "Cyrl",
+          "uncertain": false
+        },
+        "proposed_scopes": [],
+        "fact_proposals": [
+          {
+            "field": "payment_status",
+            "value": "full",
+            "start": 0,
+            "end": 28,
+            "scope_id": "w-ru-scope",
+            "kind": "correction"
+          }
+        ],
+        "risk_cues": []
+      },
+      "fact_evidence": [
+        "Остальное тоже уже выплатили"
+      ]
+    }
+  ]
+}
