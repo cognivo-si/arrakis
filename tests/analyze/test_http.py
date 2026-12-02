@@ -237,9 +237,11 @@ def test_cancellation_releases_capacity(
             *,
             round_scores: bool,
             checkpoint: Callable[[], None] | None,
+            input_locale: str | None = None,
             journey: str | None = None,
         ) -> list[Hit]:
             assert checkpoint is not None
+            assert input_locale is None
             assert journey == "purchase"
             from_thread.run_sync(started.set)
             while True:
