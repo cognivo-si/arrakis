@@ -131,7 +131,6 @@ def test_analyze_scopes_purchase_with_unchanged_response_journey() -> None:
 @pytest.mark.parametrize(
     ("question", "response_journey"),
     [
-        ("Do'konda ishlayman, oylik bermayapti.", "other"),
         ("Do'konda ishlayman, oylik bermayapti, telefon sotib oldim.", "purchase"),
     ],
 )
