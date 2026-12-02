@@ -76,7 +76,41 @@ CORE_RU = CorpusSpec(
     ),
 )
 
-CORPUS_SPECS = {spec.name: spec for spec in (WAGES, CORE, CORE_RU)}
+# The core acts plus the codes and laws behind the other Generate domains, so general
+# questions (traffic fines, pensions, citizenship, tax, school) can find their law.
+# Core stays unchanged because the frozen benchmark pins its manifest.
+BROAD = CorpusSpec(
+    name="broad",
+    language="uz_latn",
+    documents=(
+        *CORE.documents,
+        DocumentScope(-6445145),  # Constitution
+        DocumentScope(-97664),  # Code of Administrative Responsibility
+        DocumentScope(-111453),  # Criminal Code
+        DocumentScope(-3517337),  # Civil Procedure Code
+        DocumentScope(-4674902),  # Tax Code
+        DocumentScope(-152653),  # Land Code
+        DocumentScope(-112314),  # Law on State Pension Provision of Citizens
+        DocumentScope(-7886679),  # Law on State Social Insurance
+        DocumentScope(-5049511),  # Law on the Rights of Persons with Disabilities
+        DocumentScope(-1297315),  # Law on Guarantees of the Rights of the Child
+        DocumentScope(-26013),  # Law on Protection of Citizens' Health
+        DocumentScope(-5013007),  # Law on Education
+        DocumentScope(-4761984),  # Law on Citizenship
+        DocumentScope(-5443899),  # Law on the Legal Status of Foreign and Stateless Persons
+        DocumentScope(-7623461),  # Law on registration at the place of residence and stay
+        DocumentScope(-6764454),  # Law on Road Traffic
+        DocumentScope(-54458),  # Law on Notaries
+        DocumentScope(-1004687),  # Law on Consumer Credit
+        DocumentScope(-5972411),  # Law on Non-Bank Credit Organisations and Microfinance
+        DocumentScope(-1063359),  # Law on Mortgage
+        DocumentScope(-112328),  # Law on Lease
+        DocumentScope(-6213382),  # Law on Electronic Commerce
+        DocumentScope(-4396419),  # Law on Personal Data
+    ),
+)
+
+CORPUS_SPECS = {spec.name: spec for spec in (WAGES, CORE, CORE_RU, BROAD)}
 
 
 class ProvisionRow(TypedDict):
