@@ -85,6 +85,25 @@ PURCHASE_CUE = _words(
     r"sotib\s+ol\w*|telefon(?:ni)?\s+oldim",
     r"сотиб\s+ол\w*|телефон(?:ни)?\s+олдим",
     r"купил[аи]?|покупк\w*",
+    r"do'kondan(?:\s+[\w'-]+){0,5}\s+ol(?:dim|dik|gandim|ganman)",
+    r"дўкондан(?:\s+[\w'-]+){0,5}\s+ол(?:дим|дик|гандим|ганман)",
+    r"(?<!\bbo'lib\s)sotuvchi(?!\s+bo'lib|man\b|miz\b)(?:lar)?(?:ga|dan|ning|ni|si)?",
+    r"(?<!\bбўлиб\s)сотувчи(?!\s+бўлиб|ман\b|миз\b)(?:лар)?(?:га|дан|нинг|ни|си)?",
+    r"продавц(?:у|ам)|(?:у|от)\s+продавц(?:а|ов)",
+    r"(?<!\bработаю\s)(?<!\bработал\s)(?<!\bработала\s)продавец",
+    r"kafolat\w*\s+(?:muddat\w*|tug\w*|bo'yicha|bormi)",
+    r"кафолат\w*\s+(?:муддат\w*|туг\w*|бўйича|борми)",
+    r"гарантийн\w*\s+срок\w*|по\s+гарантии|гаранти\w*\s+(?:истек\w*|законч\w*|действу\w*)",
+    # A return or exchange needs a product or another concrete purchase cue nearby.
+    r"(?:tovar\w*|mahsulot\w*|chek\s+bor|o'lcham\w*\s+to'g'ri\s+kelma\w*)"
+    r"\b[^\n]{0,60}\b(?:qaytar\w*|almashtir\w*)",
+    r"(?:товар\w*|маҳсулот\w*|чек\s+бор|ўлчам\w*\s+тўғри\s+келма\w*)"
+    r"\b[^\n]{0,60}\b(?:қайтар\w*|алмаштир\w*)",
+    r"(?:верну\w*|возврат\w*|обмен\w*|замен\w*)\s+(?:бракованн\w*\s+)?(?:товар\w*|издели\w*)",
+    r"(?:товар\w*|издели\w*)\b[^.!?;\n]{0,40}\b(?:верну\w*|обмен\w*|замен\w*)",
+    r"ta'mirga\s+bergan\w*|buyurtma\s+qil\w*\b[^\n]{0,90}\byetkazib\s+ber\w*",
+    r"таъмирга\s+берган\w*|буюртма\s+қил\w*\b[^\n]{0,90}\bетказиб\s+бер\w*",
+    r"сда(?:л[аи]?|ли)\s+в\s+ремонт|заказ\w*\b[^.!?;\n]{0,45}\b(?:достав\w*|привез\w*)",
 )
 # A second item needs a purchase verb: "boshqa modelga almashtirish" is about the same item.
 NEW_ITEM = _words(

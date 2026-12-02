@@ -3,11 +3,13 @@ from typing import Literal
 import pytest
 
 from huquqim_ml.analyze.turns import (
+    AnswerLocale,
     ConfirmedFact,
     PendingQuestion,
     Scope,
     TurnInput,
     analyze_turn,
+    retrieval_journey,
 )
 
 _PHONE: Scope = {"scope_id": "phone", "kind": "purchase_item"}
@@ -40,6 +42,101 @@ def _facts(question: str, **context: object) -> list[tuple[str, object, str]]:
         (fact["field"], fact["value"], question[fact["start"] : fact["end"]])
         for fact in result["fact_proposals"]
     ]
+
+
+@pytest.mark.parametrize(
+    ("question", "locale"),
+    [
+        ("Sotuvchidan javob kelmasa, kimga murojaat qilay?", "uz_latn"),
+        ("Sotuvchi buzuq televizorni tuzatmayapti", "uz_latn"),
+        ("Kafolat muddati qachon tugaydi?", "uz_latn"),
+        ("Bu mahsulotni almashtirish yoki qaytarib berish mumkinmi?", "uz_latn"),
+        ("O'lchami to'g'ri kelmadi. Qaytarib bersam bo'ladimi?", "uz_latn"),
+        ("Do‘kondan choynak oldim, endi kimga yozay?", "uz_latn"),
+        ("Дўкондан чойнак олдим, энди кимга ёзай?", "uz_cyrl"),
+        ("Кафолат муддати қанча?", "uz_cyrl"),
+        ("Товарни қайтариб бериш мумкинми?", "uz_cyrl"),
+        ("Ўлчами тўғри келмади. Қайтариб берсам бўладими?", "uz_cyrl"),
+        ("Сотувчи жавоб бермаяпти.", "uz_cyrl"),
+        ("У продавца нет ответа. Что делать?", "ru"),
+        ("Продавец отказался отвечать. Что делать?", "ru"),
+        ("Гарантия закончилась. Куда мне обратиться?", "ru"),
+        ("Можно ли обменять товар?", "ru"),
+        ("Купил телефон, он работал три дня и сломался", "ru"),
+    ],
+)
+def test_consumer_cues_route_purchase_questions(question: str, locale: AnswerLocale) -> None:
+    assert retrieval_journey(question, locale) == "purchase"
+
+
+@pytest.mark.parametrize(
+    ("question", "locale"),
+    [
+        ("Do'konda ishlayman, oylik bermayapti.", "uz_latn"),
+        ("Do'konda sotuvchi bo'lib ishlayman, maoshimni bermayapti.", "uz_latn"),
+        ("Дўконда сотувчи бўлиб ишлайман, ойлигимни беришмади.", "uz_cyrl"),
+        ("Работаю продавцом в магазине, зарплату не выдают.", "ru"),
+    ],
+)
+def test_shop_worker_wage_questions_keep_full_search(question: str, locale: AnswerLocale) -> None:
+    assert retrieval_journey(question, locale) is None
+
+
+@pytest.mark.parametrize(
+    ("question", "locale"),
+    [
+        ("Men sotuvchi bo'lib ishlayman, meni ishdan bo'shatishdi", "uz_latn"),
+        ("Я работаю продавцом, меня уволили без предупреждения", "ru"),
+        ("Продавцом работаю, отпуск не дают", "ru"),
+        ("Kafolat muddati nechchi yil bo'ladi mehnat shartnomasida?", "uz_latn"),
+        ("Buyurtma qildim, ish beruvchi ish qurollarini yetkazib bermadi", "uz_latn"),
+    ],
+)
+def test_employment_questions_keep_full_search(question: str, locale: AnswerLocale) -> None:
+    assert retrieval_journey(question, locale) is None
+
+
+@pytest.mark.parametrize(
+    "question",
+    [
+        "Kafolat muddati nechchi yil bo'ladi mehnat shartnomasida?",
+        "Кафолат муддати меҳнат шартномасида кўрсатилганми?",
+        "Может ли работодатель обменять товар?",
+        "Я работала курьером. Можно ли вернуть товар?",
+        "Работаю в магазине. Можно ли обменять товар?",
+    ],
+)
+def test_consumer_and_employment_cues_together_are_mixed(question: str) -> None:
+    assert analyze_turn(_turn(question))["journey"] == "mixed"
+
+
+@pytest.mark.parametrize(
+    ("question", "locale"),
+    [
+        ("Sotuvchiman, xo'jayinim har kuni urishadi", "uz_latn"),
+        ("Sotuvchi bo'lib, qancha olaman?", "uz_latn"),
+        ("Bo'lib sotuvchi", "uz_latn"),
+        ("Сотувчиман, хўжайиним ҳар куни уришади.", "uz_cyrl"),
+        ("Сотувчи бўлиб, қанча оламан?", "uz_cyrl"),
+        ("Работаю продавец", "ru"),
+        ("Работал продавец", "ru"),
+    ],
+)
+def test_seller_job_description_keeps_full_search(question: str, locale: AnswerLocale) -> None:
+    assert retrieval_journey(question, locale) is None
+
+
+@pytest.mark.parametrize(
+    ("question", "locale"),
+    [
+        ("Qarz pulini qaytarib berish majburiymi?", "uz_latn"),
+        ("Сменани алмаштириш мумкинми?", "uz_cyrl"),
+        ("Как заменить паспорт?", "ru"),
+        ("Товар уже на месте. Как мне заменить паспорт?", "ru"),
+    ],
+)
+def test_return_cues_need_purchase_context(question: str, locale: AnswerLocale) -> None:
+    assert retrieval_journey(question, locale) is None
 
 
 @pytest.mark.parametrize(
