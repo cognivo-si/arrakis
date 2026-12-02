@@ -234,17 +234,15 @@ def test_evaluate_cli_uses_core_cases_to_compare_predicted_and_oracle_journeys(
         return out, next(item for item in rows if item["id"] == "defective-purchase")
 
     full, baseline = run("none")
-    predicted, missed = run("predicted")
+    predicted, scoped = run("predicted")
     oracle, routed = run("oracle")
     assert "upper bound" in oracle["journey_scope"]["label"]
-    assert baseline["retrieved"] == missed["retrieved"] == ["lexuz:-6257288:uz_latn:0:254"]
-    assert missed["predicted_journey"] == "other"
-    assert missed["applied_journey"] is None
-    assert routed["predicted_journey"] == "other" and routed["applied_journey"] == "purchase"
-    assert routed["retrieved"] == ["lexuz:-4704:uz_latn:0:13"]
+    assert baseline["retrieved"] == ["lexuz:-6257288:uz_latn:0:254"]
+    assert baseline["applied_journey"] is None
+    assert scoped["predicted_journey"] == scoped["applied_journey"] == "purchase"
+    assert routed["predicted_journey"] == routed["applied_journey"] == "purchase"
+    assert scoped["retrieved"] == routed["retrieved"] == ["lexuz:-4704:uz_latn:0:13"]
     assert full["benchmark"]["by_journey"]["purchase"]["coverage@1"]["value"] == 0
-    assert predicted["benchmark"]["by_journey"]["purchase"]["coverage@1"]["value"] == 0
+    assert predicted["benchmark"]["by_journey"]["purchase"]["coverage@1"]["value"] == 1
     assert oracle["benchmark"]["by_journey"]["purchase"]["coverage@1"]["value"] == 1
-    assert oracle["summary"]["journey_detection"]["mismatches"] == [
-        {"id": "defective-purchase", "predicted_journey": "other", "oracle_journey": "purchase"}
-    ]
+    assert oracle["summary"]["journey_detection"] == predicted["summary"]["journey_detection"]

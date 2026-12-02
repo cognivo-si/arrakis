@@ -7,10 +7,11 @@ from jsonschema import Draft7Validator
 
 from huquqim_ml.analyze.mentions import Mention, extract_mentions
 from huquqim_ml.analyze.topics import classify
+from huquqim_ml.analyze.turns import retrieval_journey
 from huquqim_ml.contracts import definition
 from huquqim_ml.retrieval import Bm25Index
 from huquqim_ml.retrieval.release import ReleaseIndex
-from huquqim_ml.retrieval.scopes import JourneyScopeUnavailable, supported_journey
+from huquqim_ml.retrieval.scopes import JourneyScopeUnavailable
 
 _REQUEST = Draft7Validator(definition("analyze", "AnalyzeRequest"))
 
@@ -67,7 +68,7 @@ def analyze(
         request.get("history", []),
         {fact["field"] for fact in request["facts"]},
     )
-    journey = supported_journey(analysis["journey"])
+    journey = retrieval_journey(question, request["locale"])
     # Draft 7 accepts integral JSON numbers such as 2.0 for an integer field.
     top_k = int(request.get("top_k", 10))
     try:

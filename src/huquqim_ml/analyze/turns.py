@@ -19,6 +19,7 @@ from huquqim_ml.common.language import InputLanguage, detect_input_language
 from huquqim_ml.common.text import APOSTROPHES
 
 type Journey = Literal["wages", "purchase", "unknown", "mixed"]
+type AnswerLocale = Literal["uz_latn", "uz_cyrl", "ru"]
 type WageField = Literal["payment_month", "payment_year", "payment_status"]
 type Field = WageField | PurchaseField
 type PaymentStatus = Literal["none", "partial", "full"]
@@ -52,7 +53,7 @@ class ConfirmedFact(TypedDict):
 class TurnInput(TypedDict):
     turn_id: str
     question: str
-    answer_locale: Literal["uz_latn", "uz_cyrl", "ru"]
+    answer_locale: AnswerLocale
     scopes: list[Scope]
     active_scope_id: str | None
     pending_question: PendingQuestion | None
@@ -379,6 +380,23 @@ def _propose_purchase(
             kind = "new"
         result["fact_proposals"].append(FactProposal(**fact, scope_id=scope_id, kind=kind))
     result["fact_proposals"].sort(key=lambda fact: fact["start"])
+
+
+def retrieval_journey(question: str, locale: AnswerLocale) -> Literal["wages", "purchase"] | None:
+    """Route one question without session state, falling back to full search on ambiguity."""
+    turn = analyze_turn(
+        TurnInput(
+            turn_id="retrieval",
+            question=question,
+            answer_locale=locale,
+            scopes=[],
+            active_scope_id=None,
+            pending_question=None,
+            confirmed_facts=[],
+        )
+    )
+    journey = turn["journey"]
+    return journey if journey == "wages" or journey == "purchase" else None
 
 
 def analyze_turn(turn: TurnInput) -> TurnAnalysis:

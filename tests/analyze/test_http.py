@@ -125,7 +125,7 @@ def test_serves_contract_and_reports_loaded_release(
         assert body["release_id"] == RELEASE
         assert body["mentions"] == body["candidates"] == []
 
-        question = "🙂 qisman to‘landi. Fixture housing act §7"
+        question = "🙂 to‘lov muddati: 2026-01-20. Fixture housing act §7"
         payload = request_fixture | {
             "request_id": "sensitive-request-marker",
             "question": question,
@@ -135,8 +135,8 @@ def test_serves_contract_and_reports_loaded_release(
         code, body = await exchange(app, json.dumps(payload).encode())
         assert code == 200
         (mention,) = body["mentions"]
-        assert (mention["field"], mention["value"]) == ("payment_status", "partial")
-        assert question[mention["start"] : mention["end"]] == "qisman"
+        assert (mention["field"], mention["value"]) == ("payment_due_date", "2026-01-20")
+        assert question[mention["start"] : mention["end"]] == "2026-01-20"
         assert body["candidates"][0]["provision_version_id"] == "fixture-P3-v1"
 
         assert await exchange(app, path="/readyz") == (
@@ -155,7 +155,7 @@ def test_serves_contract_and_reports_loaded_release(
     assert all(event["status"] == 200 and event["operation"] == "analyze" for event in events)
     assert all(event["duration_ms"] >= 0 and event["release_id"] == RELEASE for event in events)
     assert len({event["correlation_id"] for event in events}) == 2
-    for marker in ("sensitive-request-marker", "qisman", "fixture-P3-v1", TOKEN):
+    for marker in ("sensitive-request-marker", "2026-01-20", "fixture-P3-v1", TOKEN):
         assert marker not in caplog.text
 
 
