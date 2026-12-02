@@ -535,6 +535,12 @@ def roundtrip(
         "purpose": "retriever training only",
         "filter_counts": dict(counts),
         "pairs_sha256": sha256_hex(pairs),
+        "kept_by_act": dict(Counter(row["provision_version_id"].split(":")[1] for row in ranked)),
+        "kept_rank_distribution": {
+            "1": sum(row["rank"] == 1 for row in ranked),
+            "2-5": sum(2 <= row["rank"] <= 5 for row in ranked),
+            "6-20": sum(6 <= row["rank"] <= RANK_DEPTH for row in ranked),
+        },
         "expected_probe_holdout_pair_drops": sum(
             row["provision_version_id"] in holdout for row in ranked
         ),

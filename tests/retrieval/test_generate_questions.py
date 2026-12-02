@@ -459,6 +459,8 @@ def test_cli_separates_generation_from_ranking_and_records_provenance(
     pairs = (output / "train-questions-gen.jsonl").read_bytes()
     assert sha256_hex(pairs) == report["pairs_sha256"]
     assert json.loads(pairs)["rank"] == 20
+    assert report["kept_by_act"] == {source.split(":")[1]: 1}
+    assert report["kept_rank_distribution"] == {"1": 0, "2-5": 0, "6-20": 1}
     assert json.loads(pairs)["question"] == UZ
 
     with pytest.raises(FileExistsError):
@@ -516,3 +518,48 @@ def test_optional_holdout_skips_the_same_articles_as_the_ict_split(
     filtered, report = generate_questions._plan_generation(args)
     assert {article.id for article in filtered} == {article.id for article in baseline} - overlap
     assert report["probe_holdout"]["sample_overlap_ids"] == []
+
+
+def test_roundtrip_metadata_groups_kept_pairs_by_act_and_rank(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    corpus = _core_fixture(tmp_path, monkeypatch)
+    candidates = tmp_path / "raw"
+    candidates.mkdir()
+    source_rows = [(WAGE.id, 1), (OTHER.id, 2), (WAGE.id, 5), (OTHER.id, 6), (WAGE.id, 20)]
+    source_rows.extend([(OTHER.id, 21), (OTHER.id, 1)])
+    raw = json_lines(
+        {"question": f"candidate-{index}", "provision_version_id": pid}
+        for index, (pid, _) in enumerate(source_rows)
+    )
+    (candidates / CANDIDATES_FILE).write_bytes(raw)
+    (candidates / GENERATION_FILE).write_bytes(
+        json_line(
+            {
+                "corpus_manifest_sha256": sha256_hex((corpus / "manifest.json").read_bytes()),
+                "candidates_sha256": sha256_hex(raw),
+                "server": {"host": "127.0.0.1", "port": 8080},
+                "filter_counts": dict.fromkeys(LOCAL_FILTERS, 0),
+                "probe_holdout": {"sample_overlap_ids": []},
+                "peak_rss_bytes": 1,
+                "timings": {},
+            }
+        )
+    )
+
+    def rank(questions: list[str]) -> list[list[str]]:
+        result = []
+        for question in questions:
+            pid, place = source_rows[int(question.removeprefix("candidate-"))]
+            result.append([f"decoy-{index}" for index in range(place - 1)] + [pid])
+        return result
+
+    monkeypatch.setattr(generate_questions, "_require_server_stopped", lambda **kwargs: None)
+    monkeypatch.setattr(generate_questions, "_base_ranker", lambda *args: rank)
+    output = tmp_path / "ranked"
+    roundtrip(corpus, candidates, output, device="cuda", batch_size=3, target=5)
+    report = json.loads((output / "metadata.json").read_bytes())
+    assert report["kept_by_act"] == {"-6257288": 3, "-111189": 2}
+    assert report["kept_rank_distribution"] == {"1": 1, "2-5": 2, "6-20": 2}
+    assert report["filter_counts"]["round_trip"] == 1
+    assert report["filter_counts"]["pair_limit"] == 1

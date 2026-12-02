@@ -355,6 +355,261 @@ run_dense Qwen/Qwen3-Embedding-0.6B 8 bfloat16
 run_dense Qwen/Qwen3-Embedding-4B 1 bfloat16
 ```
 
+## Generate retriever training pairs on Windows
+
+Use the approved `experiment/ict-finetune` version of
+`experiments/generate_questions.py`, `experiments/finetune_ict.py`,
+`experiments/retrieval_dense.py`, and `experiments/questions/`. If the lab setup
+used the main-branch USB archive, pack this overlay on the Mac from the approved
+ICT commit. Set `$bundle` as in the packing instructions above.
+
+```bash
+ict_revision=REPLACE_WITH_APPROVED_ICT_COMMIT
+git archive --format=zip --prefix=project/ --output="$bundle/ict-source.zip" "$ict_revision" \
+  experiments/generate_questions.py experiments/finetune_ict.py experiments/retrieval_dense.py \
+  experiments/questions tests/fixtures/core_benchmark
+```
+
+In PowerShell, keep the lab environment created above. Start the GGUF download
+before the GPU work. The overlay can wait until Runs B and C have finished.
+
+```powershell
+Set-Location "$Lab\project"
+$QRun = Join-Path $Lab ('runs\questions-' + (Get-Date -Format 'yyyyMMdd-HHmmss'))
+$QFiles = Join-Path $Lab 'qwen-b12919'
+New-Item -ItemType Directory -Path $QRun, $QFiles -Force | Out-Null
+$GgufName = 'Qwen3.5-9B-Q4_K_M.gguf'
+$Gguf = Join-Path $QFiles $GgufName
+$QwenRevision = '3885219b6810b007914f3a7950a8d1b469d598a5'
+$QwenSha = '03b74727a860a56338e042c4420bb3f04b2fec5734175f4cb9fa853daf52b7e8'
+$env:DISABLE_SAFETENSORS_CONVERSION = 'true'
+
+function Get-PinnedLabFile($Url, $Path, $Sha256) {
+    if ((Test-Path -LiteralPath $Path) -and
+        ((Get-FileHash -LiteralPath $Path -Algorithm SHA256).Hash -eq $Sha256)) {
+        return
+    }
+    curl.exe --fail --location --retry 3 --continue-at - --output "$Path" "$Url"
+    if (($LASTEXITCODE -ne 0) -or
+        ((Get-FileHash -LiteralPath $Path -Algorithm SHA256).Hash -ne $Sha256)) {
+        throw "Download or hash check failed for $Path"
+    }
+}
+
+Get-PinnedLabFile `
+    "https://huggingface.co/unsloth/Qwen3.5-9B-GGUF/resolve/$QwenRevision/$GgufName" `
+    $Gguf $QwenSha
+```
+
+Start the GGUF download first. Let it run in its own PowerShell window while Runs
+B and C run in another. The file is 5,680,522,464 bytes (5.68 GB). At 0.7–9 MB/s
+allow about 11–135 minutes before retries. A partial file can resume. If the
+download is complete and the hash still fails, remove that copy before retrying.
+[Pinned GGUF size and hash](https://huggingface.co/unsloth/Qwen3.5-9B-GGUF/blob/3885219b6810b007914f3a7950a8d1b469d598a5/Qwen3.5-9B-Q4_K_M.gguf)
+
+### Select and test the CUDA package
+
+Use the 13.5 x64 build if `nvidia-smi` reports CUDA 13.5 or later. Otherwise
+try the 12.4 x64 build and continue only if it passes `llama-bench` on the RTX 5070.
+The older CUDA build needs compatible PTX to run on Blackwell. Use the matching
+runtime ZIP for the selected build. [b12919 release assets and SHA-256 hashes](https://github.com/ggml-org/llama.cpp/releases/expanded_assets/b12919) · [NVIDIA Blackwell compatibility guide](https://docs.nvidia.com/cuda/blackwell-compatibility-guide/index.html)
+
+| CUDA | Windows x64 program | Windows x64 runtime |
+| --- | --- | --- |
+| 13.5 | `llama-b12919-bin-win-cuda-13.5-x64.zip` (223 MB) | `cudart-llama-bin-win-cuda-13.5-x64.zip` (407 MB) |
+| 12.4 | `llama-b12919-bin-win-cuda-12.4-x64.zip` (358 MB) | `cudart-llama-bin-win-cuda-12.4-x64.zip` (373 MB) |
+
+```powershell
+$Smi = nvidia-smi.exe | Out-String
+$Smi
+$CudaVersion = [regex]::Match($Smi, 'CUDA Version:\s*(\d+\.\d+)')
+if (!$CudaVersion.Success) { throw 'Could not read the NVIDIA CUDA driver version' }
+if ([version]$CudaVersion.Groups[1].Value -ge [version]'13.5') {
+    $CudaBuild = '13.5'
+    $ProgramSha = '0832c1c67b855f8a6743e56e31d205c7fa1df8f2121efb8cd05da4d9614ed002'
+    $RuntimeSha = 'c2bf4cc202bfbaaa7a0b75f5082457c3811326947bb216059b72839d844e9cba'
+} elseif ([version]$CudaVersion.Groups[1].Value -ge [version]'12.4') {
+    $CudaBuild = '12.4'
+    $ProgramSha = '97af3eac1448a59862cf9138bff59ed681e8ddc8dca057e49d6f0e473e7a2f7b'
+    $RuntimeSha = '8c79a9b226de4b3cacfd1f83d24f962d0773be79f1e7b75c6af4ded7e32ae1d6'
+} else {
+    throw 'The driver is too old for either CUDA package'
+}
+$Release = 'https://github.com/ggml-org/llama.cpp/releases/download/b12919'
+$ProgramZip = "llama-b12919-bin-win-cuda-${CudaBuild}-x64.zip"
+$RuntimeZip = "cudart-llama-bin-win-cuda-${CudaBuild}-x64.zip"
+Get-PinnedLabFile "$Release/$ProgramZip" "$QFiles\$ProgramZip" $ProgramSha
+Get-PinnedLabFile "$Release/$RuntimeZip" "$QFiles\$RuntimeZip" $RuntimeSha
+Expand-Archive "$QFiles\$ProgramZip" -DestinationPath "$QFiles\program" -Force
+Expand-Archive "$QFiles\$RuntimeZip" -DestinationPath "$QFiles\runtime" -Force
+$Server = Get-ChildItem "$QFiles\program" -Filter llama-server.exe -Recurse |
+    Select-Object -First 1
+if (!$Server) { throw 'llama-server.exe was not found in the pinned ZIP' }
+$Bin = $Server.DirectoryName
+Get-ChildItem "$QFiles\runtime" -Filter '*.dll' -Recurse |
+    Copy-Item -Destination $Bin -Force
+& "$Bin\llama-server.exe" --version
+if ($LASTEXITCODE -ne 0) { throw 'llama-server version check failed' }
+```
+
+Wait for the GPU training runs to finish. Apply the USB overlay if you packed one,
+then run the roughly 30-second CUDA preflight. The exact duration depends on the
+GPU and driver.
+The output should name the RTX 5070 and give nonzero tokens/s for prompt
+processing (`pp512`) and token generation (`tg256`). Check that llama-bench
+reports CUDA offload and that `nvidia-smi` shows GPU activity during the test.
+A crash or CPU-only result means the selected build failed the preflight.
+[Official llama-bench options](https://raw.githubusercontent.com/ggml-org/llama.cpp/b12919/tools/llama-bench/README.md)
+
+```powershell
+if (Test-Path -LiteralPath "$Bundle\ict-source.zip") {
+    Expand-Archive "$Bundle\ict-source.zip" -DestinationPath $Lab -Force
+}
+$BenchJson = & "$Bin\llama-bench.exe" -m "$Gguf" -ngl 99 -p 512 -n 256 -r 4 -o json
+if ($LASTEXITCODE -ne 0) { throw 'llama-bench GPU preflight failed' }
+[IO.File]::WriteAllLines("$QRun\llama-bench.json", [string[]]$BenchJson, [Text.UTF8Encoding]::new($false))
+Get-Content -Raw "$QRun\llama-bench.json" | ConvertFrom-Json |
+    Format-Table backends, gpu_info, n_gpu_layers, n_prompt, n_gen, avg_ts
+```
+
+### Generate candidates, then rank them
+
+1. In the benchmark window, print the two paths for the next window, then start
+   llama-server in the foreground. Confirm the output names CUDA and reports
+   layer offload. Keep one slot and use the local
+   address. Both the server and the generation request disable thinking.
+   [llama.cpp b12919 server flags](https://github.com/ggml-org/llama.cpp/blob/b12919/tools/server/README.md)
+
+   ```powershell
+   "$Lab\project"
+   $QRun
+   & "$Bin\llama-server.exe" --model "$Gguf" --alias 'Qwen3.5-9B-Q4_K_M.gguf' `
+       --host 127.0.0.1 --port 8080 --n-gpu-layers all --ctx-size 8192 --parallel 1 `
+       --batch-size 256 --ubatch-size 128 --jinja --reasoning off
+   ```
+
+2. In a second PowerShell window, substitute the two paths printed in the server
+   window. If you prepared the offline USB cache, also restore `HF_HUB_CACHE`
+   and `HF_HUB_OFFLINE` from the Windows setup. Wait for health, then generate
+   50 articles. The holdout settings match the Run D probe.
+
+   ```powershell
+   Set-Location 'PASTE_LAB_PROJECT_PATH'
+   $Lab = (Resolve-Path ..).Path
+   $QRun = 'PASTE_QUESTION_RUN_PATH'
+   $Python = (Resolve-Path .venv\Scripts\python.exe).Path
+   $Gguf = Join-Path $Lab 'qwen-b12919\Qwen3.5-9B-Q4_K_M.gguf'
+   $env:PYTHONPATH = (Resolve-Path src).Path
+   $env:HF_HOME = "$Lab\hf"
+   $env:HF_HUB_DISABLE_IMPLICIT_TOKEN = '1'
+   $env:DISABLE_SAFETENSORS_CONVERSION = 'true'
+   $env:PYTHONUTF8 = '1'
+   (Invoke-RestMethod -Uri 'http://127.0.0.1:8080/health').status
+   & $Python -m experiments.generate_questions generate "$Lab\core" "$QRun\pilot-candidates" `
+       --endpoint http://127.0.0.1:8080 --model-file "$Gguf" --articles 50 `
+       --holdout-seed 13 --holdout-fraction 0.1
+   if ($LASTEXITCODE -ne 0) { throw 'Pilot generation failed' }
+   ```
+
+   Expect health `ok`, then `candidates.jsonl`, `generation.json`, and
+   `checkpoint.sqlite3`. If generation is interrupted, reuse the same
+   command and output directory with `--resume`. Keep the committed checkpoint
+   beside its candidate files until ranking finishes.
+
+3. Press **Ctrl+C** in the server window and wait for the prompt to return.
+   In the generation window, check the port is closed, then rank the candidates
+   with BGE-M3 on CUDA. If the check finds a listener, finish stopping
+   llama-server before continuing. The code checks the recorded port too.
+
+   ```powershell
+   if (Get-NetTCPConnection -LocalPort 8080 -State Listen -ErrorAction SilentlyContinue) {
+       throw 'Port 8080 is still listening'
+   }
+   & $Python -m experiments.generate_questions roundtrip "$Lab\core" `
+       "$QRun\pilot-candidates" "$QRun\pilot-ranked" --dense-device cuda --batch-size 4
+   if ($LASTEXITCODE -ne 0) { throw 'Pilot roundtrip failed' }
+   Get-Content -Raw "$QRun\pilot-ranked\metadata.json"
+   ```
+
+   Send the pilot `filter_counts`, `kept_by_act`, `kept_rank_distribution`,
+   `peak_rss_bytes`, and `timings` to the reviewer before the full run. The
+   round-trip index contains the full core corpus. It reuses the BGE-M3
+   download from Runs B/C if the Hugging Face cache is the same. If it needs
+   to fetch the model, its pinned weights add 2.27 GB.
+   [Pinned BGE-M3 weights](https://huggingface.co/BAAI/bge-m3/blob/5617a9f61b028005a4858fdac845db406aefb181/pytorch_model.bin)
+
+4. Once the reviewer approves, restart the same server command and run
+   generation without `--articles 50`. Stop it again, check the port, then
+   run roundtrip in a new folder. A ranking rerun can use the same candidates
+   and a fresh ranked output path.
+
+   ```powershell
+   & $Python -m experiments.generate_questions generate "$Lab\core" "$QRun\full-candidates" `
+       --endpoint http://127.0.0.1:8080 --model-file "$Gguf" `
+       --holdout-seed 13 --holdout-fraction 0.1
+   if ($LASTEXITCODE -ne 0) { throw 'Full generation failed' }
+   ```
+
+   After stopping llama-server with **Ctrl+C**:
+
+   ```powershell
+   if (Get-NetTCPConnection -LocalPort 8080 -State Listen -ErrorAction SilentlyContinue) {
+       throw 'Port 8080 is still listening'
+   }
+   & $Python -m experiments.generate_questions roundtrip "$Lab\core" `
+       "$QRun\full-candidates" "$QRun\full-ranked" `
+       --dense-device cuda --batch-size 4 --target-pairs 5000
+   if ($LASTEXITCODE -ne 0) { throw 'Full roundtrip failed' }
+   ```
+
+Budget using these estimates with cached weights. Times and memory need
+measurement on the lab PC. Monitor total host RAM in Task Manager and VRAM with
+`nvidia-smi -l 2` in another window.
+
+| Phase | Time estimate | Process RAM estimate | VRAM estimate |
+| --- | --- | --- | --- |
+| Qwen generation | 2–5 min for 50 articles. Estimate the full run by multiplying the pilot time by eligible articles / 50, about 1.3–3.3 hours for 1,987 articles at that rate. | 1–4 GiB for llama-server and Python. Windows may also cache the 5.68 GB GGUF file. | 6–9 GiB, including the 5.29 GiB quantized weights and buffers. |
+| BGE-M3 roundtrip | 1–5 min for the pilot, including indexing. Allow 2–10 min for a full run. | 3–6 GiB for Python, Torch, and model-load buffers. | 3–6 GiB at batch size 4. |
+
+The reported `peak_rss_bytes` measures the Python process for each phase. Use
+Task Manager for the separate llama-server process and overall Windows memory.
+
+### Run D with the kept training pairs
+
+Use the kept pairs plus the 195 supplied training drafts. Keep the
+AI-written evaluation drafts in `--exclude-cases`. Use the same probe seed
+and fraction as in generation. Start with two epochs and one copy of each
+pair per epoch.
+
+```powershell
+$Generated = "$QRun\full-ranked\train-questions-gen.jsonl"
+$DraftTrain = 'experiments\questions\train-questions-v1.jsonl'
+$DraftDev = 'experiments\questions\question-drafts-v1.jsonl'
+$Combined = "$QRun\run-d-training-only.jsonl"
+& $Python -c 'from pathlib import Path; import sys; lf = bytes((10,)); sources = [Path(p).read_bytes().strip() for p in sys.argv[2:]]; Path(sys.argv[1]).write_bytes(lf.join(filter(None, sources)) + lf)' `
+    "$Combined" "$Generated" "$DraftTrain"
+if ($LASTEXITCODE -ne 0) { throw 'Failed to combine training pairs' }
+& $Python -m experiments.finetune_ict "$Lab\core" 'tests\fixtures\core_benchmark' "$QRun\run-d" `
+    --device cuda --epochs 2 --seed 13 --holdout-fraction 0.1 `
+    --question-pairs "$Combined" --question-repeat 1 --exclude-cases "$DraftDev"
+if ($LASTEXITCODE -ne 0) { throw 'Run D failed' }
+```
+
+Bring back the benchmark JSON, pilot and full generation and ranking metadata,
+the kept JSONL, and `run-d/report.json`. Report ICT probe and AI-written dev-set
+counts before and after, including `dev_summary_by_journey`, plus training loss
+and peak GPU GiB. Training and development questions are AI-written and unreviewed.
+These runs measure setup and speed. Keep all lab files under `$Lab` so that the
+cleanup below also removes the GGUF, CUDA packages, and checkpoints.
+
+From the generation window, set `$Bundle` to your USB kit path and copy the
+question run before leaving.
+
+```powershell
+$Bundle = 'PASTE_USB_KIT_PATH'
+Copy-Item -Recurse "$QRun" "$Bundle"
+```
+
 ### Copy results and clean up
 
 Copy the timestamped run directory to the USB. Confirm the USB copy contains
