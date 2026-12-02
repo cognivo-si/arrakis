@@ -92,6 +92,23 @@ def test_every_retriever_applies_journey_before_cutoff(mode: str, tmp_path: Path
     )
 
 
+def test_hybrid_keeps_lexical_only_hit_and_its_locator() -> None:
+    encoder = FakeEncoder()
+    dense = DenseIndex(
+        PassageVectors(encoder.passage_bytes(["purchase"]), (PURCHASE,)),
+        {PURCHASE: "13-modda"},
+        encoder,
+    )
+    lexical = Bm25Index({WAGES: "ish haqi"}, {WAGES: "253-modda"})
+
+    hits = search_ranked(lexical, dense, "hybrid", "ish haqi", 2)
+
+    assert [(hit.provision_version_id, hit.article_locator) for hit in hits] == [
+        (PURCHASE, "13-modda"),
+        (WAGES, "253-modda"),
+    ]
+
+
 def test_empty_dense_scope_skips_encoding_and_missing_act_raises() -> None:
     assert (
         DenseIndex(PassageVectors(b"", ()), {}, FakeEncoder()).search("wages", 1, journey="wages")
