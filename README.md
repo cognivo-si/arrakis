@@ -116,16 +116,32 @@ Most competing hits come from other chapters of the Labor Code. Off-topic questi
 
 ### Compare journey scoping on a frozen benchmark
 
+Analyze uses the detected journey to scope its candidate search. To compare that
+routing with full-corpus and gold-label retrieval using BM25, run all three modes
+on the same frozen development split.
+
 ```bash
-python -m experiments.retrieval_vocabulary "$CORPUS" "$BENCH" --oracle-journey
+for scope in none predicted oracle; do
+  uv run --locked python -m huquqim_ml.cli evaluate "$CORPUS" "$BENCH/cases.jsonl" \
+    "$OUT/journey-$scope" --benchmark "$BENCH" --split dev --retrieval-only \
+    --journey-scope "$scope"
+done
 ```
 
-The comparison uses the development split and reads each journey from the gold
-case label. The **oracle journey** report pairs full-corpus and scoped coverage
-at ranks 1, 5, and 20. Each summary includes the answerable case count and IDs
-that lost evidence coverage, overall and by journey. Coverage requires one hit
-from every evidence group. Add `--dense-device cuda --dense-model BAAI/bge-m3`
-in the CUDA environment from the lab runbook to include dense retrieval.
+`none` is the default. `predicted` uses Analyze's journey and `oracle` uses
+the gold case label as a routing upper bound. All modes use the same benchmark
+input locale. `report.json` records overall and per-journey evidence coverage
+at 1, 5, and 20, plus predicted versus gold journey disagreements. Coverage
+requires one hit from every evidence group. The candidate list and Generate
+handoff follow `--top-k`, while the coverage calculation can inspect rank 20.
+
+Use the separate retrieval experiment for the paired oracle comparison with dense
+retrieval in the CUDA environment from the lab runbook.
+
+```bash
+python -m experiments.retrieval_vocabulary "$CORPUS" "$BENCH" --oracle-journey \
+  --dense-device cuda --dense-model BAAI/bge-m3
+```
 
 ### Build and search a pinned evidence release
 

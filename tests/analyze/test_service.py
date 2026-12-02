@@ -12,6 +12,7 @@ from huquqim_ml.cli import main
 from huquqim_ml.contracts import definition
 from huquqim_ml.corpus import prepare_corpus
 from huquqim_ml.retrieval import Bm25Index
+from huquqim_ml.retrieval.release import ReleaseIndex
 from tests.factories import article, snapshot
 
 MANIFEST = "a" * 64
@@ -63,7 +64,7 @@ def test_no_match_ignores_history_for_retrieval() -> None:
 
 
 def test_analyze_classifies_the_question_even_without_candidates() -> None:
-    index = Bm25Index({"p1": "ijara"}, corpus_manifest_sha256=MANIFEST)
+    index = Bm25Index({"lexuz:-4704:uz_latn:0:13": "ijara"}, corpus_manifest_sha256=MANIFEST)
     request = REQUEST | {
         "question": "Телефон сломался. Как написать продавцу?",
         "locale": "uz_latn",
@@ -86,3 +87,34 @@ def test_analyze_rejects_invalid_requests(invalid: dict[str, Any]) -> None:
     index = Bm25Index({"p1": "haq"}, corpus_manifest_sha256=MANIFEST)
     with pytest.raises(ValueError, match="invalid AnalyzeRequest"):
         analyze(index, REQUEST | invalid)
+
+
+@pytest.mark.parametrize("packaged", [False, True])
+def test_analyze_scopes_only_for_a_detected_journey(packaged: bool) -> None:
+    wage = "lexuz:-6257288:uz_latn:0:253"
+    purchase = "lexuz:-4704:uz_latn:0:13"
+    ranker = Bm25Index(
+        {wage: "ish haqi telefon", purchase: "ish haqi telefon telefon kafolat qaytarish"},
+        corpus_manifest_sha256=MANIFEST,
+    )
+    index: Bm25Index | ReleaseIndex = (
+        ReleaseIndex("fixture-release", ranker.revision, ranker) if packaged else ranker
+    )
+    request = REQUEST | {"release_id": "fixture-release"} if packaged else REQUEST
+    question = "Ish haqi telefon kafolat qaytarish"
+    assert ranker.search(question, 1)[0].provision_version_id == purchase
+
+    scoped = analyze(index, request | {"question": question, "top_k": 1})
+    assert scoped["journey"] == "wages"
+    assert [hit["provision_version_id"] for hit in scoped["candidates"]] == [wage]
+    Draft7Validator(definition("analyze", "AnalyzeResponse")).validate(scoped)
+
+    fallback = analyze(index, request | {"question": "Telefon kafolat", "top_k": 1})
+    assert fallback["journey"] == "other"
+    assert [hit["provision_version_id"] for hit in fallback["candidates"]] == [purchase]
+
+
+def test_analyze_reports_unavailable_release_for_missing_act() -> None:
+    index = Bm25Index({"lexuz:-4704:uz_latn:0:13": "telefon"}, corpus_manifest_sha256=MANIFEST)
+    with pytest.raises(ValueError, match="RELEASE_UNAVAILABLE.*wages"):
+        analyze(index, REQUEST | {"question": "Ish haqi"})

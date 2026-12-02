@@ -28,6 +28,7 @@ from huquqim_ml.corpus import (
 )
 from huquqim_ml.evaluation import evaluate, load_cases, source_revision, write_report
 from huquqim_ml.evaluation.benchmark import freeze_benchmark, verify_benchmark
+from huquqim_ml.evaluation.run import JOURNEY_SCOPE_MODES
 from huquqim_ml.generate import (
     DEFAULT_SERVER,
     PROMPT_VERSION,
@@ -106,6 +107,12 @@ def main(argv: list[str] | None = None) -> None:
     evaluation.add_argument("--top-k", type=int, default=DEFAULT_TOP_K)
     evaluation.add_argument("--analyzer", choices=ANALYZERS, default=DEFAULT_ANALYZER)
     evaluation.add_argument("--retrieval-only", action="store_true", help="skip the model")
+    evaluation.add_argument(
+        "--journey-scope",
+        choices=JOURNEY_SCOPE_MODES,
+        default="none",
+        help="retrieve globally, by the Analyze prediction, or by the gold benchmark label",
+    )
     evaluation.add_argument("--base-url", default="http://localhost:1234/v1")
     evaluation.add_argument("--model", default="qwen/qwen3.5-9b")
     evaluation.add_argument("--server", choices=sorted(SERVER_PRESETS), default=DEFAULT_SERVER)
@@ -234,6 +241,7 @@ def _evaluate(args: argparse.Namespace) -> dict[str, Any]:
         analyzer=args.analyzer,
         completer=client,
         expected_corpus_manifest_sha256=pinned_corpus,
+        journey_scope=args.journey_scope,
     )
     lineage = {
         "source": source_revision(Path(__file__).resolve().parent),
