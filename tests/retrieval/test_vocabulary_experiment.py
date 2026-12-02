@@ -19,7 +19,7 @@ from huquqim_ml.common.io import json_lines, sha256_hex
 from huquqim_ml.corpus import prepare_corpus
 from huquqim_ml.evaluation.benchmark import freeze_benchmark
 from tests.evaluation.test_benchmark import WAGE, row
-from tests.factories import article, snapshot
+from tests.factories import DOCUMENT, article, snapshot
 
 SYNONYMS = Path(__file__).resolve().parents[2] / "experiments" / "retrieval_synonyms.json"
 
@@ -378,6 +378,99 @@ def test_cli_requires_a_dense_device_to_save_vectors(
     with pytest.raises(SystemExit, match="2"):
         main()
     assert "--save-vectors requires --dense-device" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize("with_dense", [False, True])
+def test_oracle_comparison_reports_evidence_by_journey(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    with_dense: bool,
+) -> None:
+    purchase = "lexuz:-4704:uz_latn:0:13"
+    padding = " Ushbu jumla faqat sinov uchun yozilgan."
+    corpus = tmp_path / "corpus"
+    documents = []
+    for doc, number, title, text in (
+        (-6257288, "153", "Fixture wages", "Telefon ishlaydi."),
+        (-4704, "13", "Fixture purchase", "Telefon telefon kafolat sotuvchi."),
+    ):
+        documents.append(
+            {
+                "scope": {"document_id": doc, "chapter": None},
+                "document": DOCUMENT
+                | {"id": doc, "title": title, "url": f"https://lex.uz/uz/docs/{doc}"},
+                "retrieved_at": "2026-11-21T23:05:56Z",
+                "articles": [article(10, number, lex_uz_doc=doc, text=text + padding)],
+            }
+        )
+    prepare_corpus(
+        {
+            "schema_version": "2",
+            "corpus": {"name": "core", "language": "uz_latn"},
+            "documents": documents,
+        },
+        corpus,
+    )
+
+    def case(case_id: str, journey: str, groups: list[list[str]]) -> dict[str, Any]:
+        data = row(case_id, "dev", groups)
+        data.update(domain=journey, question="Telefon kafolat")
+        data["benchmark"]["journey"] = journey
+        if not groups:
+            data["expected_outcome"] = "limited"
+        return data
+
+    cases = tmp_path / "cases.jsonl"
+    cases.write_bytes(
+        json_lines(
+            [
+                case("wage-dev", "wages", [[WAGE]]),
+                case("purchase-dev", "purchase", [[purchase]]),
+                case("cross-act-dev", "purchase", [[purchase], [WAGE]]),
+                case("fallback-dev", "other", []),
+                row("sealed-test", "test", [[WAGE]]),
+            ]
+        )
+    )
+    benchmark = tmp_path / "benchmark"
+    freeze_benchmark(corpus, cases, benchmark)
+    (benchmark / "cases.jsonl").write_bytes(cases.read_bytes())
+    fake = FakeEncoder(None)
+    loads = _fake_embedding_stack(monkeypatch, fake)
+    dense_args = ["--dense-device", "cpu", "--dense-model", "BAAI/bge-m3"] if with_dense else []
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        ["retrieval_vocabulary", str(corpus), str(benchmark), "--oracle-journey", *dense_args],
+    )
+
+    main()
+
+    out = json.loads(capsys.readouterr().out)
+    comparison = out["oracle_journey"]
+    assert comparison["routing"] == "oracle journey"
+    overall = comparison["overall"]
+    assert (overall["cases"], overall["answerable"], overall["reviewed_cases"]) == (4, 3, 0)
+    methods = ["bm25", "dense"] if with_dense else ["bm25"]
+    assert set(overall["methods"]) == set(methods)
+    for method in methods:
+        overall_method = overall["methods"][method]
+        assert overall_method == {
+            "full_corpus": {"top1": 1, "top5": 3, "top20": 3},
+            "scoped": {"top1": 2, "top5": 2, "top20": 2},
+            "regressions": {"top1": [], "top5": ["cross-act-dev"], "top20": ["cross-act-dev"]},
+        }
+        assert comparison["by_journey"]["wages"]["methods"][method]["scoped"]["top1"] == 1
+        assert comparison["by_journey"]["purchase"]["answerable"] == 2
+        assert comparison["by_journey"]["other"]["answerable"] == 0
+        wage, _, _, fallback = out["cases"]
+        assert wage["oracle_journey"] == "wages"
+        assert wage["rankings"][method]["retrieved"][0] == purchase
+        assert wage["rankings"][method + "_oracle_journey"]["retrieved"] == [WAGE]
+        assert fallback["rankings"][method] == fallback["rankings"][method + "_oracle_journey"]
+    assert len(loads) == int(with_dense)
+    assert len(fake.calls) == (2 if with_dense else 0)
 
 
 def test_dense_import_disables_hub_safetensors_conversion(

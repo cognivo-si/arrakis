@@ -6,6 +6,7 @@ import os
 import platform
 import sys
 from collections import defaultdict
+from collections.abc import Sequence
 from dataclasses import dataclass
 from importlib import import_module, metadata
 from pathlib import Path
@@ -13,6 +14,7 @@ from time import perf_counter
 from typing import Any
 
 from huquqim_ml.common.io import json_line, json_lines, sha256_hex, write_new_directory
+from huquqim_ml.retrieval.scopes import journey_provision_ids
 
 # Loading a pytorch_model.bin otherwise starts a background request that asks the Hub to
 # convert the weights to safetensors. The pinned .bin is what runs; keep the run offline-clean.
@@ -86,9 +88,20 @@ def passage_chunks(text: str, offsets: list[tuple[int, int]]) -> list[str]:
     return chunks
 
 
-def rank_passages(ids: list[str], scores: list[float], depth: int) -> list[str]:
+def rank_passages(
+    ids: list[str], scores: list[float], depth: int, *, journey: str | None = None
+) -> list[str]:
+    """Rank unique provisions by their best chunk score within the eligible acts."""
+    return _rank_passages(ids, scores, depth, journey_provision_ids(journey, ids))
+
+
+def _rank_passages(
+    ids: list[str], scores: list[float], depth: int, allowed: frozenset[str] | None
+) -> list[str]:
     best: dict[str, float] = {}
     for provision, score in zip(ids, scores, strict=True):
+        if allowed is not None and provision not in allowed:
+            continue
         if not math.isfinite(score):
             raise ValueError("embedding similarity must be finite")
         best[provision] = max(score, best.get(provision, -math.inf))
@@ -157,6 +170,41 @@ def dense_rankings(
     dtype: str = DEFAULT_DTYPE,
     vectors_dir: Path | None = None,
 ) -> tuple[list[list[str]], dict[str, Any]]:
+    batch = rank_dense_batch(
+        corpus,
+        questions,
+        device,
+        depth,
+        model_name=model_name,
+        batch_size=batch_size,
+        dtype=dtype,
+        vectors_dir=vectors_dir,
+    )
+    return batch.full_corpus, batch.metadata
+
+
+@dataclass(frozen=True)
+class DenseRankingBatch:
+    full_corpus: list[list[str]]
+    scoped: list[list[str]] | None
+    metadata: dict[str, Any]
+
+
+def rank_dense_batch(
+    corpus: Path,
+    questions: list[str],
+    device: str,
+    depth: int,
+    *,
+    model_name: str = DEFAULT_MODEL,
+    batch_size: int = DEFAULT_BATCH_SIZE,
+    dtype: str = DEFAULT_DTYPE,
+    vectors_dir: Path | None = None,
+    journeys: Sequence[str | None] | None = None,
+) -> DenseRankingBatch:
+    """Use one embedding pass for full-corpus and optional scoped rankings."""
+    if journeys is not None and len(journeys) != len(questions):
+        raise ValueError("provide one journey per dense query")
     spec = DENSE_MODELS.get(model_name)
     if spec is None:
         raise ValueError(f"unsupported dense model: {model_name}")
@@ -212,6 +260,11 @@ def dense_rankings(
     print(f"{len(lines)} articles -> {len(passages)} chunks", file=sys.stderr, flush=True)
     if not passages:
         raise ValueError("the dense corpus contains no passages to encode")
+    allowed = (
+        {journey: journey_provision_ids(journey, ids) for journey in dict.fromkeys(journeys)}
+        if journeys is not None
+        else {}
+    )
     print("encoding passages", file=sys.stderr, flush=True)
     document_vectors = model.encode(passages, prompt="", **options)
     passages_encoded = perf_counter()
@@ -247,9 +300,17 @@ def dense_rankings(
     queries_encoded = perf_counter()
     scores: list[list[float]] = (query_vectors @ document_vectors.T).tolist() if questions else []
     rankings = [rank_passages(ids, row_scores, depth) for row_scores in scores]
+    scoped = (
+        [
+            full if allowed[journey] is None else _rank_passages(ids, row, depth, allowed[journey])
+            for journey, row, full in zip(journeys, scores, rankings, strict=True)
+        ]
+        if journeys is not None
+        else None
+    )
     finished = perf_counter()
     print(f"done in {finished - started:.3f} s", file=sys.stderr, flush=True)
-    return rankings, {
+    report = {
         "model": model_name,
         "revision": spec.revision,
         "weights": "safetensors" if spec.safetensors else "pytorch_model.bin",
@@ -285,3 +346,4 @@ def dense_rankings(
             "total_seconds": round(finished - started, 3),
         },
     }
+    return DenseRankingBatch(rankings, scoped, report)

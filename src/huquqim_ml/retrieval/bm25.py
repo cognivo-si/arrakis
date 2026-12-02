@@ -17,6 +17,7 @@ from pathlib import Path
 from huquqim_ml.common.text import search_copy
 from huquqim_ml.corpus import verify_corpus
 from huquqim_ml.retrieval.analyzers import DEFAULT_ANALYZER, term_function
+from huquqim_ml.retrieval.scopes import journey_provision_ids
 from huquqim_ml.retrieval.transliteration import (
     transliterate_uzbek_cyrillic,
     use_index_transliteration,
@@ -125,17 +126,26 @@ class Bm25Index:
         round_scores: bool = True,
         checkpoint: Callable[[], None] | None = None,
         input_locale: str | None = None,
+        journey: str | None = None,
     ) -> list[Hit]:
         """Rank by full precision and retry original tokens when transliteration finds no matches.
 
+        A journey limits eligible candidates while keeping corpus-wide BM25 statistics.
         By default display scores rounded to six decimal places.
         """
         if top_k < 1:
             raise ValueError("top_k must be at least 1")
+        allowed = journey_provision_ids(journey, self._terms)
         transliterate = self._transliterate and use_uzbek_transliteration(query, input_locale)
         analyzed_query = self._analyze(query, transliterate=transliterate)
         query_terms = [term for term in dict.fromkeys(analyzed_query) if term in self._idf]
-        if not query_terms and transliterate:
+        if transliterate and (
+            not query_terms
+            or (
+                allowed is not None
+                and all(self._terms[pid].keys().isdisjoint(query_terms) for pid in allowed)
+            )
+        ):
             original = self._analyze(query, transliterate=False)
             query_terms = [term for term in dict.fromkeys(original) if term in self._idf]
         if not query_terms:
@@ -144,6 +154,8 @@ class Bm25Index:
         for position, (pid, terms) in enumerate(self._terms.items()):
             if checkpoint is not None and position % 128 == 0:
                 checkpoint()
+            if allowed is not None and pid not in allowed:
+                continue
             norm = K1 * (1 - B + B * self._lengths[pid] / self._average_length)
             score = sum(
                 self._idf[term] * terms[term] * (K1 + 1) / (terms[term] + norm)
