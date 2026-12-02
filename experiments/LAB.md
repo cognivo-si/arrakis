@@ -592,6 +592,60 @@ print(json.dumps({"n": len(seconds), "status_counts": statuses,
 Bring back the GPU check, evaluation reports and case results, and HTTP timing
 JSON. Retain BM25 as the service default while these measurements are pending.
 
+### Broad corpus: questions outside wages and purchases
+
+The `broad` corpus adds 23 laws to the 6 core acts (5,371 articles in total), so
+general questions about traffic fines, pensions, citizenship, tax or school have
+their law in the index. The lab PC has no LexUZ export, so build it on the Mac and
+copy the folder (about 22 MB) to `$Lab\broad`:
+
+```bash
+uv run --locked --extra parquet python -m huquqim_ml.cli prepare \
+  --source ../lex_uz_data/data/hf_parquet --raw-root ../lex_uz_data/data/raw \
+  --corpus broad /path/to/usb/broad
+```
+
+On the lab PC, build its vectors and score the 39 general dev questions in
+`experiments/questions/general-domains-v1.jsonl` (AI-written, unreviewed, dev only).
+They are not part of the frozen benchmark, so run them through the library rather
+than `evaluate --benchmark`:
+
+```powershell
+$Broad = "$Lab\broad"
+$BroadVectors = "$Run\broad-vectors"
+& $Python -m huquqim_ml.cli build-vectors $Broad $BroadVectors --dense $ModelDir --dense-device $BuildDevice
+if ($LASTEXITCODE -ne 0) { throw 'broad vector build failed' }
+```
+
+Then score each retriever on the general questions:
+
+```powershell
+$General = "experiments\questions\general-domains-v1.jsonl"
+@'
+import json, sys
+from collections import defaultdict
+from pathlib import Path
+from huquqim_ml.evaluation import evaluate, load_cases
+broad, vectors, model_dir, device, general = sys.argv[1:6]
+cases, _ = load_cases(Path(general))
+for retriever in ("bm25", "dense", "hybrid"):
+    dense = {} if retriever == "bm25" else {"vectors": Path(vectors), "model_dir": Path(model_dir), "dense_device": device}
+    run = evaluate(Path(broad), cases, top_k=20, journey_scope="none", retriever=retriever, **dense)
+    rows = [r for r in run.results if r.evidence_groups]
+    groups = defaultdict(list)
+    for r in rows:
+        groups["all"].append(r); groups[r.benchmark["input_locale"]].append(r); groups[r.benchmark["family_id"]].append(r)
+    print(json.dumps({retriever: {name: [sum(r.covered_at[k] for r in rs) for k in (1, 5, 20)] + [len(rs)]
+                                  for name, rs in sorted(groups.items())}}, ensure_ascii=False))
+'@ | & $Python - $Broad $BroadVectors $ModelDir $BuildDevice $General | Tee-Object -FilePath "$Run\broad-general.jsonl"
+```
+
+Each line gives, per group, the questions covered at ranks 1, 5 and 20 and the group
+size. Compare with the BM25 baseline measured on the Mac: **4/9/15** of 39 at ranks
+1/5/20, and **0** of the 9 Russian questions in the top 20. Report the result per
+domain and per input locale; the Russian questions are the clearest test of
+dense retrieval, because BM25 cannot match Russian words to Uzbek law text.
+
 ### Copy results and clean up
 
 Copy the timestamped run directory to the USB. Confirm the USB copy contains
