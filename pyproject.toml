@@ -15,6 +15,17 @@ dependencies = [
 
 [project.optional-dependencies]
 parquet = ["pyarrow>=26.0.1"]
+dense = ["numpy", "torch==2.9.1", "sentence-transformers==5.1.2", "transformers==4.57.6"]
+
+[tool.uv.sources]
+torch = [
+    { index = "pytorch-cu128", marker = "platform_machine == 'AMD64' and sys_platform == 'win32' or platform_machine == 'x86_64' and sys_platform == 'linux'" },
+]
+
+[[tool.uv.index]]
+name = "pytorch-cu128"
+url = "https://download.pytorch.org/whl/cu128"
+explicit = true
 
 [dependency-groups]
 dev = ["mypy>=1.15", "pytest>=8.3", "ruff>=0.11"]

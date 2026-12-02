@@ -6,12 +6,14 @@ from typing import Any
 import pytest
 
 from huquqim_ml.cli import main
-from huquqim_ml.common.io import json_lines
+from huquqim_ml.common.io import json_lines, sha256_hex
 from huquqim_ml.corpus import prepare_corpus
 from huquqim_ml.evaluation import CaseResult, EvaluationRun, load_cases, write_report
 from huquqim_ml.evaluation.benchmark import verify_benchmark
 from huquqim_ml.evaluation.cases import EvidenceArticleWarning
+from huquqim_ml.retrieval.dense import BGE_SPEC
 from tests.factories import DOCUMENT, article, snapshot
+from tests.retrieval.test_dense import FakeEncoder
 
 WAGE = "lexuz:-6257288:uz_latn:0:153"
 LEAVE = "lexuz:-6257288:uz_latn:0:154"
@@ -246,3 +248,63 @@ def test_evaluate_cli_uses_core_cases_to_compare_predicted_and_oracle_journeys(
     assert predicted["benchmark"]["by_journey"]["purchase"]["coverage@1"]["value"] == 1
     assert oracle["benchmark"]["by_journey"]["purchase"]["coverage@1"]["value"] == 1
     assert oracle["summary"]["journey_detection"] == predicted["summary"]["journey_detection"]
+
+
+@pytest.mark.parametrize("mode", ["dense", "hybrid"])
+def test_evaluate_loads_corpus_vectors_and_reports_lineage_and_timing(
+    mode: str,
+    corpus: Path,
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    fake = FakeEncoder()
+    monkeypatch.setattr("huquqim_ml.cli.BgeEncoder", lambda *args: fake)
+    monkeypatch.setattr("huquqim_ml.evaluation.run.BgeEncoder", lambda *args: fake)
+    path = tmp_path / "cases.jsonl"
+    path.write_bytes(json_lines([row("dev", "dev", [[WAGE]]), row("test", "test", [[WAGE]])]))
+    benchmark, vectors, output, model = (
+        tmp_path / name for name in ("benchmark", "vectors", "output", "model")
+    )
+    main(["freeze-benchmark", str(corpus), str(path), str(benchmark)])
+    main(["build-vectors", str(corpus), str(vectors), "--dense", str(model)])
+    capsys.readouterr()
+    args = [
+        "evaluate",
+        str(corpus),
+        str(path),
+        str(output),
+        "--retrieval-only",
+        "--retriever",
+        mode,
+        "--vectors",
+        str(vectors),
+        "--dense-model-dir",
+        str(model),
+        "--benchmark",
+        str(benchmark),
+        "--split",
+        "dev",
+        "--journey-scope",
+        "predicted",
+    ]
+    main(args)
+    result = json.loads(capsys.readouterr().out)
+    assert result["lineage"]["retrieval"]["method"] == mode
+    assert result["lineage"]["retrieval"]["model_revision"] == BGE_SPEC.revision
+    assert result["lineage"]["retrieval"]["vector_manifest_sha256"] == sha256_hex(
+        (vectors / "metadata.json").read_bytes()
+    )
+    assert result["lineage"]["benchmark"]["retrieval_revision"].startswith(f"{mode}-")
+    assert result["summary"]["retrieval"]["latency_seconds"]["n"] == 1
+    (case,) = (json.loads(line) for line in (output / "cases.jsonl").read_bytes().splitlines())
+    assert case["id"] == "dev"
+    assert case["applied_journey"] == "wages"
+    assert case["retrieval_seconds"] >= 0
+
+    metadata_path = vectors / "metadata.json"
+    metadata = json.loads(metadata_path.read_bytes())
+    metadata_path.write_text(json.dumps(metadata | {"corpus_manifest_sha256": "0" * 64}))
+    with pytest.raises(SystemExit, match="1"):
+        main(args)
+    assert "belong to a different corpus" in capsys.readouterr().err

@@ -1,11 +1,9 @@
 """Dense rankings over the pinned corpus for the vocabulary experiment."""
 
 import json
-import math
 import os
 import platform
 import sys
-from collections import defaultdict
 from collections.abc import Sequence
 from dataclasses import dataclass
 from importlib import import_module, metadata
@@ -13,7 +11,30 @@ from pathlib import Path
 from time import perf_counter
 from typing import Any
 
-from huquqim_ml.common.io import json_line, json_lines, sha256_hex, write_new_directory
+from huquqim_ml.common.io import sha256_hex
+from huquqim_ml.retrieval.dense import (
+    BGE_MODEL,
+    BGE_SPEC,
+    RRF_CONSTANT,
+    DenseModel,
+    save_passage_vectors,
+    top_chunk_scores,
+)
+from huquqim_ml.retrieval.dense import (
+    CHUNK_OVERLAP as CHUNK_OVERLAP,
+)
+from huquqim_ml.retrieval.dense import (
+    CHUNK_TOKENS as CHUNK_TOKENS,
+)
+from huquqim_ml.retrieval.dense import (
+    passage_chunks as passage_chunks,
+)
+from huquqim_ml.retrieval.dense import (
+    rank_passages as rank_passages,
+)
+from huquqim_ml.retrieval.dense import (
+    reciprocal_rank_fusion as reciprocal_rank_fusion,
+)
 from huquqim_ml.retrieval.scopes import journey_provision_ids
 
 # Loading a pytorch_model.bin otherwise starts a background request that asks the Hub to
@@ -21,22 +42,9 @@ from huquqim_ml.retrieval.scopes import journey_provision_ids
 os.environ.setdefault("DISABLE_SAFETENSORS_CONVERSION", "true")
 
 DEFAULT_MODEL = "intfloat/multilingual-e5-small"
-CHUNK_TOKENS = 384
-CHUNK_OVERLAP = 64
 DEFAULT_BATCH_SIZE = 32
 DEFAULT_DTYPE = "float32"
 DTYPES = ("float16", "bfloat16", "float32")
-RRF_CONSTANT = 60
-
-
-@dataclass(frozen=True)
-class DenseModel:
-    revision: str
-    max_sequence_length: int
-    query_prefix: str = ""
-    passage_prefix: str = ""
-    query_prompt_name: str | None = None
-    safetensors: bool = True
 
 
 _RETRIEVAL_TASK = "Given a web search query, retrieve relevant passages that answer the query"
@@ -55,7 +63,7 @@ DENSE_MODELS = {
     # https://huggingface.co/BAAI/bge-m3#faq
     # The pinned revision publishes only pytorch_model.bin; safetensors exist only in
     # unmerged community conversion PRs.
-    "BAAI/bge-m3": DenseModel("5617a9f61b028005a4858fdac845db406aefb181", 8192, safetensors=False),
+    BGE_MODEL: BGE_SPEC,
     # https://huggingface.co/Snowflake/snowflake-arctic-embed-l-v2.0#using-sentence-transformers
     "Snowflake/snowflake-arctic-embed-l-v2.0": DenseModel(
         "ac6544c8a46e00af67e330e85a9028c66b8cfd9a", 8192, "query: ", query_prompt_name="query"
@@ -75,88 +83,6 @@ DENSE_MODELS = {
         query_prompt_name="query",
     ),
 }
-
-
-def passage_chunks(text: str, offsets: list[tuple[int, int]]) -> list[str]:
-    """Slice the original input using overlapping tokenizer offsets."""
-    chunks = []
-    for start in range(0, len(offsets), CHUNK_TOKENS - CHUNK_OVERLAP):
-        end = min(start + CHUNK_TOKENS, len(offsets))
-        chunks.append(text[offsets[start][0] : offsets[end - 1][1]])
-        if end == len(offsets):
-            break
-    return chunks
-
-
-def rank_passages(
-    ids: list[str], scores: list[float], depth: int, *, journey: str | None = None
-) -> list[str]:
-    """Rank unique provisions by their best chunk score within the eligible acts."""
-    return _rank_passages(ids, scores, depth, journey_provision_ids(journey, ids))
-
-
-def _rank_passages(
-    ids: list[str], scores: list[float], depth: int, allowed: frozenset[str] | None
-) -> list[str]:
-    best: dict[str, float] = {}
-    for provision, score in zip(ids, scores, strict=True):
-        if allowed is not None and provision not in allowed:
-            continue
-        if not math.isfinite(score):
-            raise ValueError("embedding similarity must be finite")
-        best[provision] = max(score, best.get(provision, -math.inf))
-    return sorted(best, key=lambda provision: (-best[provision], provision))[:depth]
-
-
-def reciprocal_rank_fusion(lexical: list[str], dense: list[str]) -> list[str]:
-    scores: dict[str, float] = defaultdict(float)
-    for ranking in (lexical, dense):
-        for rank, provision in enumerate(dict.fromkeys(ranking), start=1):
-            scores[provision] += 1 / (RRF_CONSTANT + rank)
-    return sorted(scores, key=lambda provision: (-scores[provision], provision))
-
-
-def save_passage_vectors(
-    output: Path,
-    vectors: Any,
-    ids: list[str],
-    chunk_numbers: list[int],
-    description: dict[str, Any],
-) -> dict[str, Any]:
-    """Write passage vectors as raw little-endian float32 rows with their provision IDs.
-
-    The directory is created once and never replaced. Load the vectors later with
-    ``numpy.fromfile(path, dtype="<f4").reshape(shape)``.
-    """
-    rows, width = (int(size) for size in vectors.shape)
-    if rows != len(ids) or rows != len(chunk_numbers):
-        raise ValueError("vector rows do not match the chunk list")
-    vector_bytes = vectors.astype("<f4", order="C").tobytes()
-    if len(vector_bytes) != rows * width * 4:
-        raise ValueError("vector bytes do not match the float32 shape")
-    chunk_bytes = json_lines(
-        {"row": row, "provision_version_id": provision, "chunk": number}
-        for row, (provision, number) in enumerate(zip(ids, chunk_numbers, strict=True))
-    )
-    files = {
-        "passages.f32": sha256_hex(vector_bytes),
-        "chunks.jsonl": sha256_hex(chunk_bytes),
-    }
-    summary = {
-        "layout": "float32 little-endian, row-major, L2-normalized",
-        "shape": [rows, width],
-        "files": files,
-    }
-    metadata = description | summary
-    write_new_directory(
-        output,
-        {
-            "passages.f32": vector_bytes,
-            "chunks.jsonl": chunk_bytes,
-            "metadata.json": json_line(metadata),
-        },
-    )
-    return summary
 
 
 def dense_rankings(
@@ -302,7 +228,9 @@ def rank_dense_batch(
     rankings = [rank_passages(ids, row_scores, depth) for row_scores in scores]
     scoped = (
         [
-            full if allowed[journey] is None else _rank_passages(ids, row, depth, allowed[journey])
+            full
+            if allowed[journey] is None
+            else [pid for pid, _ in top_chunk_scores(ids, row, depth, allowed[journey])]
             for journey, row, full in zip(journeys, scores, rankings, strict=True)
         ]
         if journeys is not None

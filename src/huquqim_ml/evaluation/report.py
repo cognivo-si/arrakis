@@ -42,6 +42,13 @@ def summarize(results: Sequence[CaseResult], warmup_seconds: float | None = None
     summary["retrieval"]["no_hits_when_unanswerable"] = _rate(
         [r for r in results if r.expected_outcome != "answer"], lambda r: not r.retrieved
     )
+    timings = sorted(r.retrieval_seconds for r in results if r.retrieval_seconds is not None)
+    if timings:
+        summary["retrieval"]["latency_seconds"] = {
+            "p50": _percentile(timings, 50),
+            "p95": _percentile(timings, 95),
+            "n": len(timings),
+        }
     labeled = [
         (result, result.benchmark["journey"])
         for result in results
@@ -146,7 +153,13 @@ def write_report(
 
 def _case_row(result: CaseResult) -> dict[str, Any]:
     row = asdict(result)
-    for optional in ("analysis", "benchmark", "answer_locale", "evidence_groups"):
+    for optional in (
+        "analysis",
+        "benchmark",
+        "answer_locale",
+        "evidence_groups",
+        "retrieval_seconds",
+    ):
         if row[optional] is None:
             del row[optional]
     if result.predicted_journey is None:

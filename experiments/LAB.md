@@ -23,6 +23,7 @@ git archive --format=zip --prefix=project/ --output="$bundle/project.zip" origin
   tests/__init__.py tests/factories.py tests/fixtures tests/common tests/corpus \
   tests/analyze tests/generate tests/evaluation tests/test_cli.py tests/test_package.py \
   tests/retrieval/__init__.py tests/retrieval/test_analyzers.py tests/retrieval/test_bm25.py \
+  tests/retrieval/test_dense.py \
   tests/retrieval/test_gpu_check.py tests/retrieval/test_release.py \
   tests/retrieval/test_vocabulary_experiment.py
 corpus=../huquqim-ai-data/lexuz/core/sha256-6a8afa345528c5bbbc1ad9b002b317b633942c461c6b9a319ace694bf28b8e8b
@@ -393,6 +394,175 @@ run_dense Snowflake/snowflake-arctic-embed-l-v2.0 8 float16
 run_dense Qwen/Qwen3-Embedding-0.6B 8 bfloat16
 run_dense Qwen/Qwen3-Embedding-4B 1 bfloat16
 ```
+
+## Measure BGE-M3 in the ML service on Windows
+
+Use the Native Windows PowerShell setup above. Run from `$Lab\project` with
+Python 3.12. For this run, copy the combined development benchmark inputs to
+`$Lab\benchmark` as `cases.jsonl` and the matching frozen `manifest.json`. Use
+the frozen set from the routing comparison with 34 answerable dev questions.
+Every evaluation below selects `--split dev`. Keep the original split labels.
+
+If installing from the network, use the project lock. The `dense` extra selects
+the CUDA 12.8 PyTorch wheel on Windows x86-64. If the lab is offline, prepare
+the Windows wheel kit above using `uv export --locked --extra dense --extra parquet
+--group dev --no-emit-project --no-hashes` for the dependency input on the Mac.
+Use the resulting lock-matched wheel kit in the offline setup.
+
+```powershell
+if (-not $Offline) {
+    & $Uv sync --locked --python 3.12 --extra dense --extra parquet --group dev
+    if ($LASTEXITCODE -ne 0) { throw 'Locked dense environment installation failed' }
+}
+$Python = (Resolve-Path .venv\Scripts\python.exe).Path
+$env:HF_HUB_OFFLINE = '1'
+$env:PYTHONUTF8 = '1'
+$Core = "$Lab\core"
+$Bench = "$Lab\benchmark"
+$Cases = "$Bench\cases.jsonl"
+$Revision = '5617a9f61b028005a4858fdac845db406aefb181'
+$ModelDir = "$Lab\hf\hub\models--BAAI--bge-m3\snapshots\$Revision"
+# If your snapshot is in the USB cache, use:
+# $ModelDir = "$Bundle\hf-cache\models--BAAI--bge-m3\snapshots\$Revision"
+$Expected = 'b5e0ce3470abf5ef3831aa1bd5553b486803e83251590ab7ff35a117cf6aad38'
+if ((Get-FileHash "$ModelDir\pytorch_model.bin" -Algorithm SHA256).Hash -ne $Expected) {
+    throw 'The local BGE-M3 snapshot does not match the pinned weight'
+}
+$Run = Join-Path $Lab ('runs\service-dense-' + (Get-Date -Format 'yyyyMMdd-HHmmss'))
+New-Item -ItemType Directory -Path $Run -Force | Out-Null
+$Vectors = "$Run\core-vectors"
+& $Python -m experiments.gpu_check | Tee-Object -FilePath "$Run\gpu_check.txt"
+$GpuReady = $LASTEXITCODE -eq 0
+$BuildDevice = if ($GpuReady) { 'cuda' } else { 'cpu' }
+& $Python -m huquqim_ml.cli build-vectors $Core $Vectors --dense $ModelDir --dense-device $BuildDevice
+if ($LASTEXITCODE -ne 0) { throw 'Corpus vector build failed' }
+```
+
+The build writes `passages.f32`, `chunks.jsonl`, and `metadata.json`. Use the same
+vector directory for CPU and GPU queries. The model is loaded offline from the
+local snapshot. The 12 GB RAM machine only needs one BGE-M3 process at a time.
+Keep the answer model and other model servers stopped for this retrieval run.
+[Pinned model weight metadata](https://huggingface.co/BAAI/bge-m3/blob/5617a9f61b028005a4858fdac845db406aefb181/pytorch_model.bin)
+
+```powershell
+$Devices = if ($GpuReady) { @('cuda', 'cpu') } else { @('cpu') }
+$Scopes = @('predicted', 'oracle')
+foreach ($Scope in $Scopes) {
+    & $Python -m huquqim_ml.cli evaluate $Core $Cases "$Run\bm25-$Scope" `
+        --benchmark $Bench --split dev --retrieval-only --retriever bm25 --journey-scope $Scope
+    if ($LASTEXITCODE -ne 0) { throw "BM25 $Scope failed" }
+}
+foreach ($Device in $Devices) {
+    foreach ($Mode in @('dense', 'hybrid')) {
+        foreach ($Scope in $Scopes) {
+            $Out = "$Run\$Mode-$Scope-$Device"
+            & $Python -m huquqim_ml.cli evaluate $Core $Cases $Out `
+                --benchmark $Bench --split dev --retrieval-only --retriever $Mode `
+                --vectors $Vectors --dense-model-dir $ModelDir --dense-device $Device `
+                --journey-scope $Scope
+            if ($LASTEXITCODE -ne 0) { throw "$Mode $Scope $Device failed" }
+            $Report = Get-Content "$Out\report.json" -Raw | ConvertFrom-Json
+            $Report.summary.retrieval.latency_seconds | Format-List
+        }
+    }
+}
+```
+
+Check `report.json` for coverage at 1/5/20 and `summary.retrieval.latency_seconds`
+for p50, p95, and the sample count. Each case in `cases.jsonl` records its own
+`retrieval_seconds`. This measures serial search, including query encoding and
+fusion where enabled, after model loading. The first query is included. BM25
+runs once per scope because it uses the CPU in every configuration. The
+retrieval budget is p95 ≤ 0.5 seconds. Full pipeline latency, including
+generation, has its own 10-second gate and needs a separate measurement.
+
+To exercise the packaged service on the same machine, put a validated public
+LexUZ evidence release export under `$Lab\release`. The service uses the
+`related` evidence scope, so check that it contains the acts in the dev cases.
+In the same PowerShell window, build the release package and start one mode
+at a time. Keep the package when switching modes.
+
+```powershell
+$ReleaseManifest = Get-Content "$Lab\release\manifest.json" -Raw | ConvertFrom-Json
+$env:HUQUQIM_RELEASE_ID = $ReleaseManifest.release_id
+$env:HUQUQIM_INDEX_DIR = "$Run\release-index"
+& $Python -m huquqim_ml.cli build-index "$Lab\release" $env:HUQUQIM_INDEX_DIR `
+    --dense $ModelDir --dense-device $BuildDevice
+if ($LASTEXITCODE -ne 0) { throw 'Release index build failed' }
+$env:HUQUQIM_INDEX_MANIFEST_SHA256 = (Get-FileHash "$env:HUQUQIM_INDEX_DIR\manifest.json" -Algorithm SHA256).Hash.ToLower()
+$env:HUQUQIM_DENSE_MODEL_DIR = $ModelDir
+$env:HUQUQIM_DENSE_DEVICE = $BuildDevice
+$env:HUQUQIM_RETRIEVER = 'hybrid'
+$env:HUQUQIM_SERVICE_TOKEN = "lab-$([guid]::NewGuid())"
+Remove-Item Env:HUQUQIM_MODEL_BASE_URL -ErrorAction SilentlyContinue
+$Server = Start-Process $Python -ArgumentList @(
+    '-m', 'uvicorn', 'huquqim_ml.serve:create_app_from_env', '--factory',
+    '--host', '127.0.0.1', '--port', '8100'
+) -NoNewWindow -PassThru
+```
+
+Wait for Uvicorn to report that startup completed, then run the following in the
+same window. It makes one warm-up request, times each dev request in series,
+and reports HTTP status counts and p50/p95 in seconds. A deadline or empty
+scope is still a request to investigate. Repeat after changing
+`HUQUQIM_RETRIEVER` and `HUQUQIM_DENSE_DEVICE` and starting a fresh server using
+the previous command. The HTTP numbers include request and response overhead.
+
+```powershell
+$env:HUQUQIM_LAB_CASES = $Cases
+$Timing = "$Run\http-${env:HUQUQIM_RETRIEVER}-${env:HUQUQIM_DENSE_DEVICE}.json"
+try {
+@'
+import json
+import math
+import os
+from collections import Counter
+from pathlib import Path
+from time import perf_counter
+
+import httpx
+
+cases = []
+with Path(os.environ["HUQUQIM_LAB_CASES"]).open(encoding="utf-8") as source:
+    for line in source:
+        case = json.loads(line)
+        if case["benchmark"]["split"] == "dev":
+            cases.append(case)
+
+def request(client, case):
+    return client.post("/internal/v1/analyze", json={
+        "request_id": case["id"], "release_id": os.environ["HUQUQIM_RELEASE_ID"],
+        "locale": case["locale"], "question": case["question"], "facts": [], "top_k": 20,
+    })
+
+with httpx.Client(base_url="http://127.0.0.1:8100", trust_env=False, timeout=3,
+                  headers={"Authorization": "Bearer " + os.environ["HUQUQIM_SERVICE_TOKEN"]}) as client:
+    client.get("/readyz").raise_for_status()
+    warmup = request(client, cases[0])
+    warmup.raise_for_status()
+    revision = warmup.json()["retrieval_revision"]
+    seconds, statuses, empty = [], Counter(), 0
+    for case in cases:
+        started = perf_counter()
+        response = request(client, case)
+        seconds.append(perf_counter() - started)
+        statuses[response.status_code] += 1
+        if response.status_code == 200 and not response.json()["candidates"]:
+            empty += 1
+seconds.sort()
+print(json.dumps({"n": len(seconds), "status_counts": statuses,
+                  "empty_candidates": empty, "retrieval_revision": revision,
+                  "p50": seconds[math.ceil(len(seconds) * 0.50) - 1],
+                  "p95": seconds[math.ceil(len(seconds) * 0.95) - 1]}))
+'@ | & $Python - | Tee-Object -FilePath $Timing
+} finally {
+    Stop-Process -Id $Server.Id
+    Remove-Item Env:HUQUQIM_SERVICE_TOKEN
+}
+```
+
+Bring back the GPU check, evaluation reports and case results, and HTTP timing
+JSON. Retain BM25 as the service default while these measurements are pending.
 
 ### Copy results and clean up
 

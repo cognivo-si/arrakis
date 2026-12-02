@@ -1,4 +1,4 @@
-"""Build and read write-once BM25 artifacts from a contract-v2 evidence release."""
+"""Build and read write-once retrieval artifacts from a contract-v2 evidence release."""
 
 import errno
 import json
@@ -12,6 +12,7 @@ from typing import Any
 from jsonschema import Draft7Validator
 
 from huquqim_ml.common.io import json_line, json_lines, sha256_hex, write_new_directory
+from huquqim_ml.common.text import search_copy
 from huquqim_ml.contracts import load_schema
 from huquqim_ml.retrieval.analyzers import DEFAULT_ANALYZER, term_function
 from huquqim_ml.retrieval.bm25 import (
@@ -22,6 +23,15 @@ from huquqim_ml.retrieval.bm25 import (
     Hit,
     runtime_retrieval_revision,
     tokenize,
+)
+from huquqim_ml.retrieval.dense import (
+    BgeEncoder,
+    DenseIndex,
+    Encoder,
+    build_vector_files,
+    load_vectors,
+    retrieval_revision,
+    search_ranked,
 )
 from huquqim_ml.retrieval.transliteration import use_index_transliteration
 
@@ -47,7 +57,13 @@ def _configuration(analyzer: str, version: int = BM25_VERSION) -> dict[str, Any]
     }
 
 
-def build_indexes(release: Path, output: Path, analyzer: str = DEFAULT_ANALYZER) -> dict[str, Any]:
+def build_indexes(
+    release: Path,
+    output: Path,
+    analyzer: str = DEFAULT_ANALYZER,
+    *,
+    dense_encoder: Encoder | None = None,
+) -> dict[str, Any]:
     """Validate input bytes and package term counts separately for each evidence scope."""
     config = _configuration(analyzer)
     analyze_term = term_function(analyzer)
@@ -59,6 +75,7 @@ def build_indexes(release: Path, output: Path, analyzer: str = DEFAULT_ANALYZER)
         raise ValueError("missing or duplicate files in release manifest")
 
     records: dict[str, dict[str, Any]] = {"reviewed": {}, "related": {}}
+    texts: dict[str, dict[str, str]] = {"reviewed": {}, "related": {}}
     seen: set[str] = set()
     for entry in manifest["files"]:
         name = entry["path"]
@@ -81,6 +98,8 @@ def build_indexes(release: Path, output: Path, analyzer: str = DEFAULT_ANALYZER)
                 raise ValueError(f"source text checksum mismatch: {pid}")
             seen.add(pid)
             text = " ".join(row[key] for key in ("act_title", "article_locator", "source_text"))
+            if dense_encoder is not None:
+                texts[scope][pid] = search_copy(text)
             tokens = tokenize(
                 text, transliterate=use_index_transliteration(text, row["source_language"])
             )
@@ -103,6 +122,13 @@ def build_indexes(release: Path, output: Path, analyzer: str = DEFAULT_ANALYZER)
             for scope, rows in records.items()
         },
     }
+    if dense_encoder is not None:
+        dense_indexes = {}
+        for scope, documents in texts.items():
+            vector_files, entry = build_vector_files(sorted(documents.items()), dense_encoder)
+            files.update({f"{scope}.{name}": content for name, content in vector_files.items()})
+            dense_indexes[scope] = entry
+        metadata["dense_indexes"] = dense_indexes
     files["manifest.json"] = json_line(metadata)
     try:
         write_new_directory(output, files)
@@ -127,6 +153,8 @@ class ReleaseIndex:
     release_id: str
     revision: str
     ranker: Bm25Index | None
+    dense_ranker: DenseIndex | None = None
+    retriever: str = "bm25"
 
     def search(
         self,
@@ -138,10 +166,14 @@ class ReleaseIndex:
     ) -> list[Hit]:
         if not 1 <= top_k <= 20:
             raise ValueError("top_k must be between 1 and 20")
-        if self.ranker is None:
-            return []
-        return self.ranker.search(
-            question, top_k, round_scores=False, checkpoint=checkpoint, journey=journey
+        return search_ranked(
+            self.ranker,
+            self.dense_ranker,
+            self.retriever,
+            question,
+            top_k,
+            checkpoint=checkpoint,
+            journey=journey,
         )
 
 
@@ -151,6 +183,9 @@ def load_index(
     scope: str,
     *,
     expected_manifest_sha256: str | None = None,
+    retriever: str = "bm25",
+    model_dir: Path | None = None,
+    dense_device: str = "cpu",
 ) -> ReleaseIndex:
     """Load one scope after checking the selected release, revision, and artifact digest."""
     if scope not in _SCOPES.values():
@@ -185,5 +220,23 @@ def load_index(
     if len(terms) != entry["rows"]:
         raise ValueError(f"index row count mismatch: {scope}")
     ranker = Bm25Index(terms, locators, analyzer=analyzer, version=version) if terms else None
-    revision = runtime_retrieval_revision(config["retrieval_revision"], version)
-    return ReleaseIndex(release_id, revision, ranker)
+    revision = retrieval_revision(
+        retriever, runtime_retrieval_revision(config["retrieval_revision"], version)
+    )
+    dense = None
+    if "dense_indexes" in manifest:
+        dense_indexes = manifest["dense_indexes"]
+        if (
+            not isinstance(dense_indexes, dict)
+            or set(dense_indexes) != set(_SCOPES.values())
+            or not isinstance(dense_indexes[scope], dict)
+        ):
+            raise ValueError("invalid dense scope manifest")
+        vectors = load_vectors(directory, dense_indexes[scope], locators, prefix=f"{scope}.")
+        if retriever != "bm25":
+            if model_dir is None:
+                raise ValueError(f"{retriever} retrieval requires a local BGE-M3 model directory")
+            dense = DenseIndex(vectors, locators, BgeEncoder(model_dir, dense_device))
+    elif retriever != "bm25":
+        raise ValueError(f"{retriever} retrieval requires a vector-enabled index package")
+    return ReleaseIndex(release_id, revision, ranker, dense, retriever)
