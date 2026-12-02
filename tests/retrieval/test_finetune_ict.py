@@ -1,5 +1,6 @@
 import random
 from pathlib import Path
+from typing import Any
 
 import pytest
 
@@ -12,6 +13,7 @@ from experiments.finetune_ict import (
     question_rows,
     shingles,
 )
+from huquqim_ml.evaluation.cases import EvalCase
 
 _PROBE = (
     "Ish haqi har oyda kamida bir marta toʻlanadi va xodimga oʻz vaqtida beriladi. "
@@ -19,7 +21,7 @@ _PROBE = (
 )
 
 
-def _row(seq: int, text: str, **fields: object) -> dict[str, object]:
+def _row(seq: int, text: str | None, **fields: object) -> dict[str, object]:
     return {"seq": seq, "lex_uz_doc": -1, "lang": "uz_latn", "kind": "point", "status": "Y"} | {
         "text": text,
         **fields,
@@ -137,7 +139,7 @@ def test_batch_pairs_keep_one_pair_per_provision() -> None:
 
 
 def test_dev_summary_counts_questions_with_all_evidence_in_reach() -> None:
-    results = [
+    results: list[dict[str, Any]] = [
         {"evidence_group_ranks": [1]},
         {"evidence_group_ranks": [3, 12]},
         {"evidence_group_ranks": [None]},
@@ -167,17 +169,35 @@ class _FakeEncoder:
 def test_evaluate_scores_probe_and_dev_questions() -> None:
     search_rows = [("a:1", "matn"), ("a:2", "matn"), ("a:3", "matn")]
     probe = [("a:2", "gap", "qolgan"), ("a:9", "gap", "qolgan")]
-    cases = [
+    cases: list[EvalCase] = [
         {
             "id": "c1",
             "question": "q",
-            "benchmark": {"input_locale": "uz_latn"},
+            "benchmark": {
+                "family_id": "wages",
+                "input_locale": "uz_latn",
+                "journey": "wages",
+                "split": "dev",
+            },
+            "locale": "uz_latn",
+            "domain": "wages",
+            "expected_outcome": "limited",
+            "reviewed_by": None,
             "evidence_groups": [["a:2"]],
         },
         {
             "id": "c2",
             "question": "q",
-            "benchmark": {"input_locale": "uz_latn"},
+            "benchmark": {
+                "family_id": "wages",
+                "input_locale": "uz_latn",
+                "journey": "wages",
+                "split": "dev",
+            },
+            "locale": "uz_latn",
+            "domain": "wages",
+            "expected_outcome": "limited",
+            "reviewed_by": None,
             "evidence_groups": [],
         },
     ]

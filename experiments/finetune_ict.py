@@ -34,13 +34,13 @@ import sys
 from collections import Counter
 from collections.abc import Iterable, Iterator, Mapping
 from importlib import import_module, metadata
-from pathlib import Path
+from pathlib import Path, PurePath
 from time import perf_counter
-from typing import Any
+from typing import Any, Protocol
 
 from experiments.retrieval_dense import DENSE_MODELS, passage_chunks, rank_passages
 from huquqim_ml.common.text import search_copy
-from huquqim_ml.evaluation.cases import evidence_groups, load_cases
+from huquqim_ml.evaluation.cases import EvalCase, evidence_groups, load_cases
 from huquqim_ml.retrieval.bm25 import tokenize
 
 DEPTH = 20
@@ -83,6 +83,11 @@ def ict_pair(text: str, rng: random.Random, keep_probability: float) -> tuple[st
     query = text[left:right]
     passage = text if rng.random() < keep_probability else text[:left] + " " + text[right:]
     return query, search_copy(passage)
+
+
+def case_evidence_ids(cases: Iterable[EvalCase]) -> set[str]:
+    """Protect every alternative evidence provision, regardless of split."""
+    return {pid for case in cases for group in evidence_groups(case) for pid in group}
 
 
 def split_articles(
@@ -143,6 +148,13 @@ def question_rows(
         )
     counts["kept"] = len(rows)
     return rows, dict(counts)
+
+
+def _json_default(value: object) -> str:
+    """Let the JSON encoder stringify paths wherever they occur in the report."""
+    if isinstance(value, PurePath):
+        return str(value)
+    raise TypeError(f"Object of type {type(value).__name__} is not JSON serializable")
 
 
 def _sha256(path: Path) -> str:
@@ -280,11 +292,17 @@ def _first_rank(ranked: list[str], group: list[str]) -> int | None:
     return next((rank for rank, pid in enumerate(ranked, 1) if pid in group), None)
 
 
+class RankingEncoder(Protocol):
+    def corpus(self, texts: list[tuple[str, str]]) -> tuple[list[str], Any]: ...
+
+    def rankings(self, ids: list[str], corpus: Any, questions: list[str]) -> list[list[str]]: ...
+
+
 def evaluate(
-    encoder: _Encoder,
+    encoder: RankingEncoder,
     search_rows: list[tuple[str, str]],
     probe: list[tuple[str, str, str]],
-    cases: list[dict[str, Any]],
+    cases: list[EvalCase],
 ) -> dict[str, Any]:
     """Score the held-out probe and the development questions."""
     # Probe index: unseen articles lose their pseudo-query sentence, the rest stay intact.
@@ -303,7 +321,7 @@ def evaluate(
 
     ids, corpus = encoder.corpus(search_rows)
     dev_ranked = encoder.rankings(ids, corpus, [case["question"] for case in cases])
-    dev = [
+    dev: list[dict[str, Any]] = [
         {
             "id": case["id"],
             "input_locale": case["benchmark"]["input_locale"],
@@ -476,7 +494,7 @@ def main() -> None:
     ]
     cases_path = args.benchmark / "cases.jsonl"
     cases, cases_sha256 = load_cases(cases_path)
-    excluded = {pid for case in cases for group in evidence_groups(case) for pid in group}
+    excluded = case_evidence_ids(cases)
     dev_cases = [case for case in cases if case.get("benchmark", {}).get("split") == "dev"]
     train_rows, holdout_rows = split_articles(
         provisions, excluded, args.holdout_fraction, args.seed
@@ -504,9 +522,7 @@ def main() -> None:
             case for case in extra_cases if case.get("benchmark", {}).get("split") == "dev"
         ]
         known = len(excluded)
-        excluded |= {
-            pid for case in extra_cases for group in evidence_groups(case) for pid in group
-        }
+        excluded |= case_evidence_ids(extra_cases)
         exclude_files.append(
             {
                 "file": path.name,
@@ -607,10 +623,7 @@ def main() -> None:
         ),
         "model": args.model,
         "revision": spec.revision,
-        "config": {
-            key: str(value) if isinstance(value, Path) else value
-            for key, value in vars(args).items()
-        },
+        "config": vars(args),
         "data": data,
         "inputs": {
             "corpus_manifest_sha256": _sha256(args.corpus / "manifest.json"),
@@ -641,7 +654,9 @@ def main() -> None:
     }
     args.output.mkdir()
     (args.output / "report.json").write_text(
-        json.dumps(report, ensure_ascii=False, indent=2) + "\n", encoding="utf-8", newline="\n"
+        json.dumps(report, ensure_ascii=False, indent=2, default=_json_default) + "\n",
+        encoding="utf-8",
+        newline="\n",
     )
     if args.save_model:
         model.save(str(args.output / "model"))
