@@ -11,7 +11,7 @@ from huquqim_ml.corpus import prepare_corpus
 from huquqim_ml.evaluation import CaseResult, EvaluationRun, load_cases, write_report
 from huquqim_ml.evaluation.benchmark import verify_benchmark
 from huquqim_ml.evaluation.cases import EvidenceArticleWarning
-from tests.factories import article, snapshot
+from tests.factories import DOCUMENT, article, snapshot
 
 WAGE = "lexuz:-6257288:uz_latn:0:153"
 LEAVE = "lexuz:-6257288:uz_latn:0:154"
@@ -161,3 +161,90 @@ def test_report_counts_unsafe_answers_and_unnecessary_abstentions(tmp_path: Path
         "unnecessary_referral": 0,
         "model_error": 0,
     }
+
+
+def test_evaluate_cli_uses_core_cases_to_compare_predicted_and_oracle_journeys(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    # Use the checked-in core labels with a synthetic corpus so CI needs no external data.
+    evidence_texts = {
+        -6257288: {
+            "253": "Maoshimni qachon berishlari kerak?",
+            "254": (
+                "Do‘kondan telefon oldim. Uyga kelib yoqsam, ishlamadi. Sotuvchi telefonni sotgan."
+            ),
+        },
+        -4704: {"13": "Telefon uchun qoida.", "14": "Mahsulot uchun ta'mirlash qoidasi."},
+    }
+    documents = [
+        {
+            "scope": {"document_id": doc_id, "chapter": None},
+            "document": DOCUMENT | {"id": doc_id, "url": f"https://lex.uz/uz/docs/{doc_id}"},
+            "retrieved_at": "2026-11-21T23:05:56Z",
+            "articles": [
+                article(seq, number, lex_uz_doc=doc_id, text=text + PADDING)
+                for seq, (number, text) in enumerate(rows.items(), 1)
+            ],
+        }
+        for doc_id, rows in evidence_texts.items()
+    ]
+    corpus = tmp_path / "core-fixture"
+    prepare_corpus(
+        {
+            "schema_version": "2",
+            "corpus": {"name": "core", "language": "uz_latn"},
+            "documents": documents,
+        },
+        corpus,
+    )
+    cases = Path(__file__).parents[1] / "fixtures" / "core_benchmark" / "cases.jsonl"
+    benchmark = tmp_path / "benchmark"
+    main(["freeze-benchmark", str(corpus), str(cases), str(benchmark)])
+    capsys.readouterr()
+
+    def run(mode: str) -> tuple[dict[str, Any], dict[str, Any]]:
+        output = tmp_path / mode
+        flags = [] if mode == "none" else ["--journey-scope", mode]
+        main(
+            [
+                "evaluate",
+                str(corpus),
+                str(cases),
+                str(output),
+                "--benchmark",
+                str(benchmark),
+                "--split",
+                "dev",
+                "--retrieval-only",
+                "--top-k",
+                "1",
+                *flags,
+            ]
+        )
+        out = json.loads(capsys.readouterr().out)
+        assert out == json.loads((output / "report.json").read_bytes())
+        assert out["journey_scope"]["mode"] == mode
+        assert all(f"coverage@{k}" in out["summary"]["retrieval"] for k in (1, 5, 20))
+        assert all(
+            f"coverage@{k}" in out["benchmark"]["by_journey"]["purchase"] for k in (1, 5, 20)
+        )
+        rows = [json.loads(line) for line in (output / "cases.jsonl").read_bytes().splitlines()]
+        assert len(rows) == 4
+        assert all(len(item["retrieved"]) <= 1 for item in rows)
+        return out, next(item for item in rows if item["id"] == "defective-purchase")
+
+    full, baseline = run("none")
+    predicted, missed = run("predicted")
+    oracle, routed = run("oracle")
+    assert "upper bound" in oracle["journey_scope"]["label"]
+    assert baseline["retrieved"] == missed["retrieved"] == ["lexuz:-6257288:uz_latn:0:254"]
+    assert missed["predicted_journey"] == "other"
+    assert missed["applied_journey"] is None
+    assert routed["predicted_journey"] == "other" and routed["applied_journey"] == "purchase"
+    assert routed["retrieved"] == ["lexuz:-4704:uz_latn:0:13"]
+    assert full["benchmark"]["by_journey"]["purchase"]["coverage@1"]["value"] == 0
+    assert predicted["benchmark"]["by_journey"]["purchase"]["coverage@1"]["value"] == 0
+    assert oracle["benchmark"]["by_journey"]["purchase"]["coverage@1"]["value"] == 1
+    assert oracle["summary"]["journey_detection"]["mismatches"] == [
+        {"id": "defective-purchase", "predicted_journey": "other", "oracle_journey": "purchase"}
+    ]

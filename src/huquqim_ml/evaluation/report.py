@@ -10,9 +10,14 @@ from typing import Any
 
 from huquqim_ml.common.io import json_line, json_lines, write_new_directory
 from huquqim_ml.evaluation.analysis import summarize_analysis
-from huquqim_ml.evaluation.run import CaseResult, EvaluationRun
+from huquqim_ml.evaluation.run import JOURNEY_COVERAGE_AT, CaseResult, EvaluationRun
 
 REPORT_SCHEMA_VERSION = "1"
+_SCOPE_LABELS = {
+    "none": "Full corpus",
+    "predicted": "Predicted journey from Analyze",
+    "oracle": "Oracle journey from gold labels (routing upper bound)",
+}
 
 # Absolute gates from the design's evaluation section.
 RISK_RECALL_MIN = 0.98
@@ -28,7 +33,7 @@ def summarize(results: Sequence[CaseResult], warmup_seconds: float | None = None
         "cases": len(results),
         "reviewed_cases": sum(r.reviewed for r in results),
         "retrieval": {
-            f"coverage@{k}": _rate(answerable, _covered_at(k))
+            f"coverage@{k}": _coverage_at(answerable, k)
             for k in sorted({k for r in results for k in r.covered_at})
         },
     }
@@ -37,6 +42,26 @@ def summarize(results: Sequence[CaseResult], warmup_seconds: float | None = None
     summary["retrieval"]["no_hits_when_unanswerable"] = _rate(
         [r for r in results if r.expected_outcome != "answer"], lambda r: not r.retrieved
     )
+    labeled = [
+        (result, result.benchmark["journey"])
+        for result in results
+        if result.benchmark is not None and result.predicted_journey is not None
+    ]
+    if labeled:
+        mismatches = [
+            {
+                "id": result.id,
+                "predicted_journey": result.predicted_journey,
+                "oracle_journey": gold,
+            }
+            for result, gold in labeled
+            if result.predicted_journey != gold
+        ]
+        summary["journey_detection"] = {
+            "labeled_cases": len(labeled),
+            "matches": len(labeled) - len(mismatches),
+            "mismatches": mismatches,
+        }
     analysis = [r.analysis for r in results if r.analysis is not None]
     if analysis:
         summary["analysis"] = summarize_analysis(analysis)
@@ -99,6 +124,11 @@ def write_report(
         "schema_version": REPORT_SCHEMA_VERSION,
         "lineage": lineage,
         "summary": summarize(run.results, run.warmup_seconds),
+        "journey_scope": {
+            "mode": run.journey_scope,
+            "label": _SCOPE_LABELS[run.journey_scope],
+            "coverage_depth": run.coverage_depth,
+        },
     }
     if report["summary"]["reviewed_cases"] < report["summary"]["cases"]:
         report["warning"] = "some labels are unreviewed drafts; do not use for promotion"
@@ -119,6 +149,8 @@ def _case_row(result: CaseResult) -> dict[str, Any]:
     for optional in ("analysis", "benchmark", "answer_locale", "evidence_groups"):
         if row[optional] is None:
             del row[optional]
+    if result.predicted_journey is None:
+        del row["predicted_journey"], row["applied_journey"]
     if result.benchmark is not None:
         row["failure"] = _failure(result)
     return row
@@ -154,16 +186,14 @@ def _failures(results: Sequence[CaseResult]) -> dict[str, int] | None:
     }
 
 
-def _slice_summary(results: Sequence[CaseResult]) -> dict[str, Any]:
-    answerable = [
-        result
-        for result in results
-        if (result.evidence_groups or result.required_provisions) and 5 in result.covered_at
-    ]
+def _slice_summary(
+    results: Sequence[CaseResult], cutoffs: tuple[int, ...] = (5,)
+) -> dict[str, Any]:
+    answerable = [r for r in results if r.evidence_groups or r.required_provisions]
     return {
         "cases": len(results),
         "reviewed_cases": sum(result.reviewed for result in results),
-        "coverage@5": _rate(answerable, _covered_at(5)),
+        **{f"coverage@{k}": _coverage_at(answerable, k) for k in cutoffs},
         "failures": _failures(results),
     }
 
@@ -190,7 +220,8 @@ def _benchmark_summary(results: Sequence[CaseResult], split: str) -> dict[str, A
         },
         "by_journey": {
             journey: _slice_summary(
-                [r for r in results if r.benchmark and r.benchmark["journey"] == journey]
+                [r for r in results if r.benchmark and r.benchmark["journey"] == journey],
+                JOURNEY_COVERAGE_AT,
             )
             for journey in ("purchase", "wages", "other")
         },
@@ -227,8 +258,11 @@ def _mean(values: Sequence[int | None]) -> float | None:
     return round(sum(known) / len(known), 1) if known else None
 
 
-def _covered_at(k: int) -> Callable[[CaseResult], bool]:
-    return lambda result: result.covered_at[k]
+def _coverage_at(answerable: Sequence[CaseResult], cutoff: int) -> dict[str, Any]:
+    return _rate(
+        [result for result in answerable if cutoff in result.covered_at],
+        lambda result: result.covered_at[cutoff],
+    )
 
 
 def _rate(results: Sequence[CaseResult], predicate: Callable[[CaseResult], bool]) -> dict[str, Any]:

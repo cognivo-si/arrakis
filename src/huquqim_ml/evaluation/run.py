@@ -10,8 +10,11 @@ from huquqim_ml.evaluation.analysis import AnalysisResult
 from huquqim_ml.evaluation.cases import BenchmarkLabel, EvalCase, evidence_groups
 from huquqim_ml.generate import Completer, build_request, generate, read_provisions
 from huquqim_ml.retrieval import DEFAULT_ANALYZER, DEFAULT_TOP_K, Bm25Index
+from huquqim_ml.retrieval.scopes import supported_journey
 
+JOURNEY_COVERAGE_AT = (1, 5, 20)
 COVERAGE_AT = (1, 3, 5, 8)
+JOURNEY_SCOPE_MODES = ("none", "predicted", "oracle")
 WARM_UP_SCHEMA = {
     "type": "object",
     "additionalProperties": False,
@@ -43,6 +46,8 @@ class CaseResult:
     evidence_groups: list[list[str]] | None = None
     benchmark: BenchmarkLabel | None = None
     answer_locale: str | None = None
+    predicted_journey: str | None = None
+    applied_journey: str | None = None
 
 
 @dataclass(frozen=True)
@@ -50,6 +55,8 @@ class EvaluationRun:
     results: list[CaseResult]
     corpus_manifest_sha256: str
     warmup_seconds: float | None = None
+    journey_scope: str = "none"
+    coverage_depth: int | None = None
 
 
 def evaluate(
@@ -60,6 +67,7 @@ def evaluate(
     analyzer: str = DEFAULT_ANALYZER,
     completer: Completer | None = None,
     expected_corpus_manifest_sha256: str | None = None,
+    journey_scope: str = "none",
 ) -> EvaluationRun:
     """Score every case against the corpus.
 
@@ -68,6 +76,19 @@ def evaluate(
     One untimed warm-up call comes first, so a cold model does not inflate the
     first case; its duration is reported separately.
     """
+    if journey_scope not in JOURNEY_SCOPE_MODES:
+        raise ValueError(f"unsupported journey scope: {journey_scope!r}")
+    if top_k < 1:
+        raise ValueError("top_k must be at least 1")
+    if journey_scope == "oracle":
+        missing = next((case["id"] for case in cases if "benchmark" not in case), None)
+        if missing is not None:
+            raise ValueError(
+                f"oracle journey scope requires a benchmark label for case {missing!r}"
+            )
+    # Score at 20 while keeping the caller's candidate limit for the Generate handoff.
+    cutoffs = sorted({k for k in COVERAGE_AT if k <= top_k}.union(JOURNEY_COVERAGE_AT))
+    coverage_depth = max(top_k, cutoffs[-1])
     index = Bm25Index.from_corpus(corpus, analyzer)
     manifest = index.corpus_manifest_sha256 or ""
     if expected_corpus_manifest_sha256 is not None and manifest != expected_corpus_manifest_sha256:
@@ -85,23 +106,39 @@ def evaluate(
     for case in cases:
         benchmark_label = case.get("benchmark")
         input_locale = benchmark_label["input_locale"] if benchmark_label is not None else None
-        hits = index.search(case["question"], top_k, input_locale=input_locale)
+        labels = case.get("analysis")
+        prediction = None
+        if labels is not None or benchmark_label is not None or journey_scope == "predicted":
+            prediction = analyze_text(
+                case["question"],
+                labels.get("history", []) if labels is not None else [],
+                {fact["field"] for fact in labels.get("facts", [])}
+                if labels is not None
+                else set(),
+            )
+        predicted = prediction["journey"] if prediction is not None else None
+        route = None
+        if journey_scope == "predicted":
+            route = predicted
+        elif journey_scope == "oracle" and benchmark_label is not None:
+            route = benchmark_label["journey"]
+        applied = supported_journey(route)
+        ranked = index.search(
+            case["question"], coverage_depth, input_locale=input_locale, journey=applied
+        )
+        hits = ranked[:top_k]
         retrieved = [hit.provision_version_id for hit in hits]
+        ranked_ids = [hit.provision_version_id for hit in ranked]
         groups = evidence_groups(case)
         covered_at = {
-            k: bool(groups) and all(set(group).intersection(retrieved[:k]) for group in groups)
-            for k in COVERAGE_AT
-            if k <= top_k
+            k: bool(groups) and all(set(group).intersection(ranked_ids[:k]) for group in groups)
+            for k in cutoffs
         }
-        analysis = None
-        if "analysis" in case:
-            labels = case["analysis"]
-            predicted = analyze_text(
-                case["question"],
-                labels.get("history", []),
-                {f["field"] for f in labels.get("facts", [])},
-            )
-            analysis = AnalysisResult(labels["expected"], predicted)
+        analysis = (
+            AnalysisResult(labels["expected"], prediction)
+            if labels is not None and prediction is not None
+            else None
+        )
         base = CaseResult(
             id=case["id"],
             expected_outcome=case["expected_outcome"],
@@ -113,6 +150,8 @@ def evaluate(
             evidence_groups=case.get("evidence_groups"),
             benchmark=benchmark_label,
             answer_locale=case["locale"] if benchmark_label is not None else None,
+            predicted_journey=predicted,
+            applied_journey=applied,
         )
         if completer is None:
             results.append(base)
@@ -150,7 +189,13 @@ def evaluate(
                 completion_tokens=generation.completion_tokens,
             )
         )
-    return EvaluationRun(results, manifest, warmup_seconds)
+    return EvaluationRun(
+        results,
+        manifest,
+        warmup_seconds,
+        journey_scope=journey_scope,
+        coverage_depth=coverage_depth,
+    )
 
 
 def _warm_up(completer: Completer) -> float:

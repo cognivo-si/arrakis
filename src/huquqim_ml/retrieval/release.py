@@ -23,7 +23,6 @@ from huquqim_ml.retrieval.bm25 import (
     runtime_retrieval_revision,
     tokenize,
 )
-from huquqim_ml.retrieval.scopes import journey_provision_ids
 from huquqim_ml.retrieval.transliteration import use_index_transliteration
 
 _SCOPES = {"provisions.jsonl": "reviewed", "related_corpus.jsonl": "related"}
@@ -140,10 +139,7 @@ class ReleaseIndex:
         if not 1 <= top_k <= 20:
             raise ValueError("top_k must be between 1 and 20")
         if self.ranker is None:
-            journey_provision_ids(journey, ())
             return []
-        if journey is None:
-            return self.ranker.search(question, top_k, round_scores=False, checkpoint=checkpoint)
         return self.ranker.search(
             question, top_k, round_scores=False, checkpoint=checkpoint, journey=journey
         )

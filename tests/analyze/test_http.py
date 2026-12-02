@@ -1,6 +1,7 @@
 import asyncio
 import json
 import logging
+import shutil
 import time
 from collections.abc import Callable, MutableMapping
 from pathlib import Path
@@ -12,6 +13,7 @@ from fastapi import FastAPI
 from jsonschema import Draft7Validator
 
 from huquqim_ml import serve
+from huquqim_ml.common.io import json_line, sha256_hex
 from huquqim_ml.contracts import definition
 from huquqim_ml.retrieval import Bm25Index
 from huquqim_ml.retrieval.bm25 import Hit
@@ -24,8 +26,28 @@ TOKEN = "fixture-service-token"
 
 @pytest.fixture
 def index_directory(tmp_path: Path) -> Path:
+    release = tmp_path / "release"
+    shutil.copytree(FIXTURES / "release", release)
+    related = release / "related_corpus.jsonl"
+    source = related.read_bytes()
+    text = "SINTETIK MATN. Sinov qoidasi."
+    purchase = json.loads(source) | {
+        "provision_version_id": "lexuz:-4704:uz_latn:0:13",
+        "official_act_id": "-4704",
+        "act_title": "Sinov xarid qoidasi",
+        "article_locator": "13-modda",
+        "source_text": text,
+        "source_text_sha256": sha256_hex(text.encode()),
+        "source_url": "https://example.invalid/fixture/scoped-purchase",
+    }
+    related.write_bytes(source + json_line(purchase))
+    manifest_path = release / "manifest.json"
+    manifest = json.loads(manifest_path.read_bytes())
+    entry = next(item for item in manifest["files"] if item["path"] == related.name)
+    entry.update(rows=2, sha256=sha256_hex(related.read_bytes()))
+    manifest_path.write_bytes(json_line(manifest))
     directory = tmp_path / "index"
-    build_indexes(FIXTURES / "release", directory)
+    build_indexes(release, directory)
     return directory
 
 
@@ -137,6 +159,35 @@ def test_serves_contract_and_reports_loaded_release(
         assert marker not in caplog.text
 
 
+def test_analyze_returns_no_candidates_from_an_empty_release(
+    index: ReleaseIndex, request_fixture: dict[str, Any]
+) -> None:
+    empty = ReleaseIndex(index.release_id, index.revision, ranker=None)
+    app = serve.create_app(empty, TOKEN)
+
+    status, body = asyncio.run(exchange(app, json.dumps(request_fixture).encode()))
+
+    assert status == 200
+    Draft7Validator(definition("analyze", "AnalyzeResponse")).validate(body)
+    assert body["journey"] == "purchase"
+    assert body["candidates"] == []
+
+
+def test_analyze_returns_empty_candidates_when_detected_act_is_absent(
+    index: ReleaseIndex, request_fixture: dict[str, Any]
+) -> None:
+    app = serve.create_app(index, TOKEN)
+    payload = request_fixture | {"question": "Ish haqim qachon beriladi?"}
+
+    status, body = asyncio.run(exchange(app, json.dumps(payload).encode()))
+
+    assert status == 200
+    Draft7Validator(definition("analyze", "AnalyzeResponse")).validate(body)
+    assert body["release_id"] == RELEASE
+    assert body["journey"] == "wages"
+    assert body["candidates"] == []
+
+
 def test_rejects_invalid_requests_without_echoing_question(
     index: ReleaseIndex, request_fixture: dict[str, Any]
 ) -> None:
@@ -186,8 +237,10 @@ def test_cancellation_releases_capacity(
             *,
             round_scores: bool,
             checkpoint: Callable[[], None] | None,
+            journey: str | None = None,
         ) -> list[Hit]:
             assert checkpoint is not None
+            assert journey == "purchase"
             from_thread.run_sync(started.set)
             while True:
                 checkpoint()

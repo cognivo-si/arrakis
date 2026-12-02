@@ -8,6 +8,15 @@ _JOURNEY_ACTS: dict[str, frozenset[str]] = {
 }
 
 
+class JourneyScopeUnavailable(ValueError):
+    """The index has no candidates for a supported journey."""
+
+
+def supported_journey(journey: str | None) -> str | None:
+    """Return the journey applied by retrieval, or None for a full search."""
+    return journey if journey in _JOURNEY_ACTS else None
+
+
 def journey_provision_ids(
     journey: str | None, provision_ids: Iterable[str]
 ) -> frozenset[str] | None:
@@ -26,5 +35,7 @@ def journey_provision_ids(
         if len(parts) == 3 and parts[0] == "lexuz" and parts[1] in acts:
             eligible.add(provision)
     if not eligible:
-        raise ValueError(f"journey {journey!r} has no indexed provisions for acts {sorted(acts)}")
+        raise JourneyScopeUnavailable(
+            f"journey {journey!r} has no indexed provisions for acts {sorted(acts)}"
+        )
     return frozenset(eligible)
