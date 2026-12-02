@@ -9,6 +9,11 @@ The report compares the base and adapted model on (1) a held-out Inverse Cloze
 probe over unseen articles and (2) the development questions, ranking the same
 corpus chunks that `retrieval_dense` ranks. Progress goes to stderr and the JSON
 report is written to a new output directory.
+
+`--legislation DIR` adds in-force rows from the team's Hugging Face export
+`sunnakh/uzbek-legislation` (the `articles` Parquet shards) to the training set.
+Rows are deduplicated, and any row that shares a 10-token run with a probe or
+evidence article, in either Uzbek script, is dropped so the evaluation stays unseen.
 """
 
 import argparse
@@ -19,6 +24,8 @@ import platform
 import random
 import re
 import sys
+from collections import Counter
+from collections.abc import Iterable, Iterator, Mapping
 from importlib import import_module, metadata
 from pathlib import Path
 from time import perf_counter
@@ -27,10 +34,20 @@ from typing import Any
 from experiments.retrieval_dense import DENSE_MODELS, passage_chunks, rank_passages
 from huquqim_ml.common.text import search_copy
 from huquqim_ml.evaluation.cases import evidence_groups, load_cases
+from huquqim_ml.retrieval.bm25 import tokenize
 
 DEPTH = 20
 _SENTENCE_END = re.compile(r"(?<=[.;:])\s+")
 _MIN_CHARS, _MAX_CHARS, _MIN_WORDS = 40, 400, 6
+
+LEGISLATION_DATASET = "sunnakh/uzbek-legislation"
+# Shard sizes match this Hub commit; the gated repository hides LFS hashes, so the
+# report records local SHA-256 digests instead.
+LEGISLATION_REVISION = "126a7bb1a12e597040238c7205b9c3d752b9e8aa"
+LEGISLATION_SPLITS = ("uz_latn", "uz_cyrl", "ru", "en")
+_LEGISLATION_COLUMNS = ["seq", "lex_uz_doc", "lang", "kind", "status", "text"]
+_TRAIN_KINDS = frozenset({"base", "insert", "point"})
+_SHINGLE_TOKENS = 10
 
 
 def _log(message: str) -> None:
@@ -74,6 +91,67 @@ def split_articles(
 
 def _sha256(path: Path) -> str:
     return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+def shingles(text: str) -> set[int]:
+    """Hash every run of 10 tokens, with Uzbek Cyrillic converted to Latin."""
+    tokens = tokenize(text, transliterate=True)
+    return {
+        hash(tuple(tokens[index : index + _SHINGLE_TOKENS]))
+        for index in range(len(tokens) - _SHINGLE_TOKENS + 1)
+    }
+
+
+def legislation_rows(
+    rows: Iterable[Mapping[str, Any]], protected: Iterable[str], known: Iterable[str]
+) -> tuple[list[dict[str, str]], dict[str, int]]:
+    """Keep in-force, unseen, distinct Hub rows that can yield an ICT pair.
+
+    ``protected`` holds probe and evidence texts; ``known`` holds texts already in
+    the training set. Counts explain every dropped row.
+    """
+    guard: set[int] = set()
+    for text in protected:
+        guard |= shingles(text)
+    seen = {search_copy(text) for text in known}
+    counts: Counter[str] = Counter()
+    kept = []
+    for row in rows:
+        counts["rows"] += 1
+        text = row["text"] or ""
+        if row["status"] != "Y" or row["kind"] not in _TRAIN_KINDS:
+            counts["not_in_force_or_not_provision"] += 1
+        elif len(sentences(text)) < 2:
+            counts["fewer_than_two_sentences"] += 1
+        elif (key := search_copy(text)) in seen:
+            counts["duplicate_text"] += 1
+        elif not guard.isdisjoint(shingles(text)):
+            seen.add(key)
+            counts["overlaps_probe_or_evidence"] += 1
+        else:
+            seen.add(key)
+            kept.append(
+                {
+                    "provision_version_id": f"hub:{row['lang']}:{row['lex_uz_doc']}:{row['seq']}",
+                    "source_text": text,
+                }
+            )
+    counts["kept"] = len(kept)
+    return kept, dict(counts)
+
+
+def legislation_shards(directory: Path, splits: list[str]) -> list[Path]:
+    files = sorted(path for split in splits for path in directory.glob(f"{split}-*.parquet"))
+    if not files:
+        raise FileNotFoundError(f"no {'/'.join(splits)} Parquet shards in {directory}")
+    return files
+
+
+def _read_shards(files: list[Path]) -> Iterator[dict[str, Any]]:
+    parquet = import_module("pyarrow.parquet")
+    for path in files:
+        _log(f"reading {path.name}")
+        yield from parquet.read_table(path, columns=_LEGISLATION_COLUMNS).to_pylist()
 
 
 class _Encoder:
@@ -266,6 +344,17 @@ def main() -> None:
     parser.add_argument("--keep-probability", type=float, default=0.1)
     parser.add_argument("--holdout-fraction", type=float, default=0.1)
     parser.add_argument("--seed", type=int, default=13)
+    parser.add_argument(
+        "--legislation", type=Path, help="directory with sunnakh/uzbek-legislation article shards"
+    )
+    parser.add_argument(
+        "--legislation-splits",
+        default="uz_latn",
+        help=f"comma-separated subset of {','.join(LEGISLATION_SPLITS)}",
+    )
+    parser.add_argument(
+        "--legislation-limit", type=int, default=20000, help="sampled Hub rows to add"
+    )
     parser.add_argument("--save-model", action="store_true", help="also save the adapted model")
     parser.add_argument("--dry-run", action="store_true", help="prepare data only, no torch")
     args = parser.parse_args()
@@ -274,6 +363,11 @@ def main() -> None:
         parser.error(f"output already exists: {args.output}")
     if not args.output.parent.is_dir():
         parser.error(f"output parent is missing: {args.output.parent}")
+    splits = [split.strip() for split in args.legislation_splits.split(",") if split.strip()]
+    if unknown := sorted(set(splits) - set(LEGISLATION_SPLITS)):
+        parser.error(f"unknown legislation splits: {', '.join(unknown)}")
+    if args.legislation_limit < 1:
+        parser.error("legislation limit must be positive")
 
     started = perf_counter()
     provisions = [
@@ -303,13 +397,37 @@ def main() -> None:
                 search_copy(text[:left] + " " + text[right:]),
             )
         )
-    data = {
+    data: dict[str, Any] = {
         "articles": len(provisions),
         "excluded_evidence_articles": sorted(excluded),
         "train_articles": len(train_rows),
         "holdout_articles": len(holdout_rows),
         "dev_questions": len(dev_cases),
     }
+    shards: list[dict[str, Any]] = []
+    if args.legislation is not None:
+        files = legislation_shards(args.legislation, splits)
+        shards = [
+            {"file": path.name, "bytes": path.stat().st_size, "sha256": _sha256(path)}
+            for path in files
+        ]
+        protected = [
+            row["source_text"] for row in provisions if row["provision_version_id"] in excluded
+        ]
+        protected += [row["source_text"] for row in holdout_rows]
+        extra, counts = legislation_rows(
+            _read_shards(files), protected, (row["source_text"] for row in train_rows)
+        )
+        sample = random.Random(args.seed + 2).sample(extra, min(args.legislation_limit, len(extra)))
+        train_rows = train_rows + sample
+        data["legislation"] = {
+            "dataset": LEGISLATION_DATASET,
+            "revision": LEGISLATION_REVISION,
+            "splits": splits,
+            "filter_counts": counts,
+            "sampled_rows": len(sample),
+        }
+        data["train_articles"] = len(train_rows)
     _log(json.dumps(data, ensure_ascii=False))
     if args.dry_run:
         print(
@@ -362,6 +480,7 @@ def main() -> None:
             "search_sha256": _sha256(args.corpus / "search.jsonl"),
             "provisions_sha256": _sha256(args.corpus / "provisions.jsonl"),
             "cases_sha256": cases_sha256,
+            "legislation_shards": shards,
             "script_sha256": _sha256(Path(__file__)),
         },
         "environment": {
