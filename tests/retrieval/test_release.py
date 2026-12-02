@@ -95,9 +95,11 @@ def test_optional_related_file_and_conflicting_rebuild(tmp_path: Path) -> None:
     empty = tmp_path / "empty-related"
     build_indexes(release, empty)
     empty_index = load_index(empty, RELEASE, "related")
-    assert empty_index.search("fixture", 5, journey="mixed") == []
+    for journey in (None, "mixed", "wages"):
+        assert empty_index.search("fixture", 5, journey=journey) == []
+    nonempty_index = load_index(output, RELEASE, "related")
     with pytest.raises(ValueError, match="wages.*-6257288"):
-        empty_index.search("fixture", 5, journey="wages")
+        nonempty_index.search("fixture", 5, journey="wages")
 
 
 @pytest.mark.parametrize("change", ["reviewed", "text-hash", "duplicate-id", "row-count"])

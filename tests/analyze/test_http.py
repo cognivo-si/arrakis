@@ -186,6 +186,7 @@ def test_cancellation_releases_capacity(
             *,
             round_scores: bool,
             checkpoint: Callable[[], None] | None,
+            journey: str | None = None,
         ) -> list[Hit]:
             assert checkpoint is not None
             from_thread.run_sync(started.set)

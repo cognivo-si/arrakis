@@ -81,8 +81,9 @@ Search normalizes apostrophe variants (oʻ, o‘, o’, o`). There is no score t
 Pass `--journey wages` or `--journey purchase` to `search` and `search-index` to
 restrict candidates to the Labour Code (`-6257288`) or the consumer rights act
 (`-4704`) before applying the rank cutoff. Omitted, unknown, and mixed journeys
-search the full index. A known journey whose act is absent from that index raises
-an error. BM25 keeps the full index's scoring statistics.
+search the full index. An empty release index returns no candidates. A nonempty
+index without a provision for the requested known journey raises an error. BM25
+keeps the full index's scoring statistics.
 
 BM25 v2 tries Uzbek Latin transliteration for unlabeled Cyrillic queries unless
 the detector is confident they are Russian. Queries with uncertain language
