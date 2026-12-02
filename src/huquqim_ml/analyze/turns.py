@@ -456,7 +456,8 @@ def analyze_turn(turn: TurnInput) -> TurnAnalysis:
         legacy_journey == "purchase"
         or _PURCHASE_CUE.search(text)
         or PURCHASE_CUE.search(text)
-        or any(fact["field"] != "days_after_purchase" for fact in stated)
+        # A seller or a day count alone is not a purchase: "Kichik do'konim bor" is a shop owner.
+        or any(fact["field"] == "defect_reported" for fact in stated)
         or (on_item and stated)
     ):
         if has_wage_word or _EMPLOYMENT_CUE.search(text):

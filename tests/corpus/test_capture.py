@@ -86,7 +86,7 @@ def test_capture_rejects_a_document_missing_from_the_export(tmp_path: Path) -> N
 
 
 def test_specs_are_registered_and_need_distinct_documents() -> None:
-    assert set(CORPUS_SPECS) == {"wages", "core", "core_ru"}
+    assert set(CORPUS_SPECS) == {"wages", "core", "core_ru", "broad"}
     assert CORPUS_SPECS["wages"] == WAGES
     assert CORPUS_SPECS["core"] == CORE
     assert len(CORE.documents) == 6
@@ -102,3 +102,11 @@ def test_core_ru_selects_russian_main_acts() -> None:
     assert spec.documents == tuple(
         DocumentScope(doc_id) for doc_id in (6257291, 111181, 180550, 104723, 106134, 14643)
     )
+
+
+def test_broad_extends_core_with_whole_uzbek_acts() -> None:
+    spec = CORPUS_SPECS["broad"]
+    assert spec.language == "uz_latn"
+    assert spec.documents[: len(CORE.documents)] == CORE.documents
+    assert len(spec.documents) == 29
+    assert all(scope.chapter is None for scope in spec.documents)

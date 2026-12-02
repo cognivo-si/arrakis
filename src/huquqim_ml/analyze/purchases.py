@@ -86,6 +86,11 @@ PURCHASE_CUE = _words(
     r"сотиб\s+ол\w*|телефон(?:ни)?\s+олдим",
     r"купил[аи]?|покупк\w*",
     r"do'kondan(?:\s+[\w'-]+){0,5}\s+ol(?:dim|dik|gandim|ganman)",
+    # A shop as the other side of a dispute: it ignores a complaint or keeps the money.
+    # "Do'konim" (my shop) is an owner, not a customer.
+    r"(?:do'kon|magazin)(?!im)\w*\b[^.!?\n]{0,40}\b(?:shikoyat\w*|pul\w*\s+qaytarma\w*)",
+    r"(?:дўкон|магазин)(?!им)\w*\b[^.!?\n]{0,40}\b(?:шикоят\w*|пул\w*\s+қайтарма\w*)",
+    r"магазин\w*\b[^.!?\n]{0,40}\b(?:жалоб\w*|не\s+возвращ\w*\s+деньг\w*)",
     r"дўкондан(?:\s+[\w'-]+){0,5}\s+ол(?:дим|дик|гандим|ганман)",
     r"(?<!\bbo'lib\s)sotuvchi(?!\s+bo'lib|man\b|miz\b)(?:lar)?(?:ga|dan|ning|ni|si)?",
     r"(?<!\bбўлиб\s)сотувчи(?!\s+бўлиб|ман\b|миз\b)(?:лар)?(?:га|дан|нинг|ни|си)?",

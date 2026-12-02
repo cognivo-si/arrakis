@@ -78,7 +78,22 @@ def test_consumer_cues_route_purchase_questions(question: str, locale: AnswerLoc
         ("Работаю продавцом в магазине, зарплату не выдают.", "ru"),
     ],
 )
-def test_shop_worker_wage_questions_keep_full_search(question: str, locale: AnswerLocale) -> None:
+def test_shop_worker_wage_questions_route_to_wages(question: str, locale: AnswerLocale) -> None:
+    # Working in a shop is not buying in one: an unpaid shop worker is a wage question.
+    assert retrieval_journey(question, locale) == "wages"
+
+
+@pytest.mark.parametrize(
+    ("question", "locale"),
+    [
+        ("Kichik do'konim bor. Qo'shilgan qiymat solig'i necha foiz?", "uz_latn"),
+        ("Do'kon binosini ijaraga berganman, ijarachi shartlarni buzyapti.", "uz_latn"),
+        ("Дўконим бор, солиқ қанча тўлайман?", "uz_cyrl"),
+        ("Do'konimga soliq inspektori shikoyat yozdi.", "uz_latn"),
+    ],
+)
+def test_shop_owner_questions_keep_full_search(question: str, locale: AnswerLocale) -> None:
+    # A seller mention alone is not a purchase; it needs a defect or a purchase verb.
     assert retrieval_journey(question, locale) is None
 
 
@@ -268,3 +283,15 @@ def test_a_conditional_defect_in_a_statement_is_not_reported() -> None:
     assert all(
         field != "defect_reported" for field, _, _ in _facts("Telefon buzilsa, almashtiraman.")
     )
+
+
+@pytest.mark.parametrize(
+    ("question", "locale"),
+    [
+        ("Do'kon shikoyatimga javob bermayapti. Sudga murojaat qilsam bo'ladimi?", "uz_latn"),
+        ("Дўкон шикоятимга жавоб бермаяпти.", "uz_cyrl"),
+        ("Магазин не возвращает деньги за брак.", "ru"),
+    ],
+)
+def test_shop_as_dispute_counterparty_routes_purchase(question: str, locale: AnswerLocale) -> None:
+    assert retrieval_journey(question, locale) == "purchase"
