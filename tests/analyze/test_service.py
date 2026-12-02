@@ -203,14 +203,34 @@ def test_interview_search_context_keeps_answered_steps_only() -> None:
         {"question": "Necha kun oldin?", "answer": " 20 kun "},
     ]
 
-    context = interview_search_context(" Telefon buzildi. ", steps)
+    context = interview_search_context(steps)
 
-    assert context == "Telefon buzildi.\nDo'kondanmi? ha\nNecha kun oldin? 20 kun"
-    assert search_query("Pulimni qaytaradimi?", context) == f"Pulimni qaytaradimi?\n{context}"
-    assert search_query("Pulimni qaytaradimi?", None) == "Pulimni qaytaradimi?"
+    assert context == "Do'kondanmi? ha\nNecha kun oldin? 20 kun"
+    story = "Telefon buzildi. Pulimni qaytaradimi?"
+    assert search_query(story, context) == f"{story}\n{context}"
+    assert search_query(story, None) == story
 
 
 def test_interview_search_context_is_none_when_empty_and_capped_when_long() -> None:
-    assert interview_search_context("  ", [{"question": "?", "answer": "unknown"}]) is None
-    long = interview_search_context("x" * 5000, [])
+    assert interview_search_context([]) is None
+    assert interview_search_context([{"question": "?", "answer": "unknown"}]) is None
+    long = interview_search_context([{"question": "x" * 3000, "answer": "y" * 3000}])
     assert long is not None and len(long) == 4000
+
+
+def test_an_interview_turn_keeps_the_story_route_despite_a_short_answer() -> None:
+    wage = "lexuz:-6257288:uz_latn:0:253"
+    purchase = "lexuz:-4704:uz_latn:0:13"
+    index = Bm25Index({wage: "ha kun", purchase: "telefonni"}, corpus_manifest_sha256=MANIFEST)
+    steps = [{"question": "Necha kun oldin?", "answer": "ha, 20 kun"}]
+    story = "Telefonni oldim, endi nima qilay?"
+
+    by_answer = analyze(index, REQUEST | {"question": "ha, 20 kun", "top_k": 1})
+    by_story = analyze(
+        index,
+        REQUEST
+        | {"question": story, "search_context": interview_search_context(steps), "top_k": 1},
+    )
+
+    assert [hit["provision_version_id"] for hit in by_answer["candidates"]] == [wage]
+    assert [hit["provision_version_id"] for hit in by_story["candidates"]] == [purchase]

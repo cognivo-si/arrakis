@@ -42,14 +42,15 @@ def analyze_text(
     )
 
 
-def interview_search_context(story: str, steps: Iterable[Mapping[str, Any]]) -> str | None:
-    """Build ``search_context`` from the first message and the answered interview questions.
+def interview_search_context(steps: Iterable[Mapping[str, Any]]) -> str | None:
+    """Build ``search_context`` for an interview turn from the answered questions.
 
-    An "unknown" answer adds nothing to search, so it is left out. Go builds the same
-    text: the story, then one "question answer" line per answered step.
+    In an interview turn Go sends the person's story as ``question``, because short
+    answers such as "ha" carry no topic for journey routing, and this text as
+    ``search_context``: one "question answer" line per step, leaving out "unknown"
+    answers, which add nothing to search. None when nothing was answered.
     """
-    lines = [story.strip()]
-    lines += [
+    lines = [
         f"{step['question'].strip()} {step['answer'].strip()}"
         for step in steps
         if step["answer"].strip() != UNKNOWN_ANSWER
