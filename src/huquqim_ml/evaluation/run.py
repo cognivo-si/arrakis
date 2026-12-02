@@ -6,6 +6,7 @@ from dataclasses import dataclass, field, replace
 from pathlib import Path
 
 from huquqim_ml.analyze.service import analyze_text
+from huquqim_ml.analyze.turns import retrieval_journey
 from huquqim_ml.evaluation.analysis import AnalysisResult
 from huquqim_ml.evaluation.cases import BenchmarkLabel, EvalCase, evidence_groups
 from huquqim_ml.generate import Completer, build_request, generate, read_provisions
@@ -107,22 +108,16 @@ def evaluate(
         benchmark_label = case.get("benchmark")
         input_locale = benchmark_label["input_locale"] if benchmark_label is not None else None
         labels = case.get("analysis")
-        prediction = None
-        if labels is not None or benchmark_label is not None or journey_scope == "predicted":
-            prediction = analyze_text(
-                case["question"],
-                labels.get("history", []) if labels is not None else [],
-                {fact["field"] for fact in labels.get("facts", [])}
-                if labels is not None
-                else set(),
-            )
-        predicted = prediction["journey"] if prediction is not None else None
-        route = None
+        predicted_route = None
+        predicted = None
+        if benchmark_label is not None or journey_scope == "predicted":
+            predicted_route = retrieval_journey(case["question"], case["locale"])
+            predicted = predicted_route or "other"
+        applied: str | None = None
         if journey_scope == "predicted":
-            route = predicted
+            applied = predicted_route
         elif journey_scope == "oracle" and benchmark_label is not None:
-            route = benchmark_label["journey"]
-        applied = supported_journey(route)
+            applied = supported_journey(benchmark_label["journey"])
         ranked = index.search(
             case["question"], coverage_depth, input_locale=input_locale, journey=applied
         )
@@ -134,11 +129,14 @@ def evaluate(
             k: bool(groups) and all(set(group).intersection(ranked_ids[:k]) for group in groups)
             for k in cutoffs
         }
-        analysis = (
-            AnalysisResult(labels["expected"], prediction)
-            if labels is not None and prediction is not None
-            else None
-        )
+        analysis = None
+        if labels is not None:
+            prediction = analyze_text(
+                case["question"],
+                labels.get("history", []),
+                {fact["field"] for fact in labels.get("facts", [])},
+            )
+            analysis = AnalysisResult(labels["expected"], prediction)
         base = CaseResult(
             id=case["id"],
             expected_outcome=case["expected_outcome"],

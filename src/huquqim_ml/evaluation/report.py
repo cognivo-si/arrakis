@@ -15,7 +15,7 @@ from huquqim_ml.evaluation.run import JOURNEY_COVERAGE_AT, CaseResult, Evaluatio
 REPORT_SCHEMA_VERSION = "1"
 _SCOPE_LABELS = {
     "none": "Full corpus",
-    "predicted": "Predicted journey from Analyze",
+    "predicted": "Predicted retrieval journey from turn analysis",
     "oracle": "Oracle journey from gold labels (routing upper bound)",
 }
 

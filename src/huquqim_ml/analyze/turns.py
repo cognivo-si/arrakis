@@ -19,6 +19,7 @@ from huquqim_ml.common.language import InputLanguage, detect_input_language
 from huquqim_ml.common.text import APOSTROPHES
 
 type Journey = Literal["wages", "purchase", "unknown", "mixed"]
+type AnswerLocale = Literal["uz_latn", "uz_cyrl", "ru"]
 type WageField = Literal["payment_month", "payment_year", "payment_status"]
 type Field = WageField | PurchaseField
 type PaymentStatus = Literal["none", "partial", "full"]
@@ -52,7 +53,7 @@ class ConfirmedFact(TypedDict):
 class TurnInput(TypedDict):
     turn_id: str
     question: str
-    answer_locale: Literal["uz_latn", "uz_cyrl", "ru"]
+    answer_locale: AnswerLocale
     scopes: list[Scope]
     active_scope_id: str | None
     pending_question: PendingQuestion | None
@@ -94,6 +95,17 @@ _WAGE_WORD = _words(
     r"oyli[kg]\w*|maosh\w*|ish\s+haqq?i\w*",
     r"ойли[кг]\w*|маош\w*|иш\s+ҳаққ?и\w*",
     r"зарплат\w*|заработн\w+\s+плат\w*",
+)
+_EMPLOYMENT_CUE = _words(
+    r"ishla(?:yman|ymiz|ganman|ganmiz|dim|dik)|ishdan\s+bo'shat\w*",
+    r"mehnat\s+shartnoma\w*|ish\s+beruvchi\w*|ta'til\w*",
+    r"ишла(?:йман|ймиз|ганман|ганмиз|дим|дик)|ишдан\s+бўшат\w*",
+    r"меҳнат\s+шартнома\w*|иш\s+берувчи\w*|таътил\w*",
+    # A device can also have worked; require first-person or job context.
+    r"я\s+(?:не\s+)?работа(?:ю|л[аи]?)|работаю\s+(?:в|на)",
+    r"работа(?:ю|л[а]?)\s+продав(?:ец|цом)|продавцом\s+работаю",
+    r"уволи\w*|увольн\w*",
+    r"трудов\w+\s+договор\w*|работодател\w*|отпуск\w*",
 )
 _PURCHASE_CUE = _words(
     r"sotib\s+oldim|telefon(?:ni)?\s+oldim",
@@ -381,6 +393,23 @@ def _propose_purchase(
     result["fact_proposals"].sort(key=lambda fact: fact["start"])
 
 
+def retrieval_journey(question: str, locale: AnswerLocale) -> Literal["wages", "purchase"] | None:
+    """Route one question without session state, falling back to full search on ambiguity."""
+    turn = analyze_turn(
+        TurnInput(
+            turn_id="retrieval",
+            question=question,
+            answer_locale=locale,
+            scopes=[],
+            active_scope_id=None,
+            pending_question=None,
+            confirmed_facts=[],
+        )
+    )
+    journey = turn["journey"]
+    return journey if journey == "wages" or journey == "purchase" else None
+
+
 def analyze_turn(turn: TurnInput) -> TurnAnalysis:
     """Propose wage or purchase facts and risk cues using only this turn and supplied state."""
     question = turn["question"]
@@ -430,8 +459,8 @@ def analyze_turn(turn: TurnInput) -> TurnAnalysis:
         or any(fact["field"] != "days_after_purchase" for fact in stated)
         or (on_item and stated)
     ):
-        if has_wage_word:
-            # Cues to both journeys: Go asks which one the user means before using any fact.
+        if has_wage_word or _EMPLOYMENT_CUE.search(text):
+            # Employment context makes the purchase cues ambiguous.
             result["journey"] = "mixed"
         else:
             _propose_purchase(turn, text, stated, kinds, known, pending, result)

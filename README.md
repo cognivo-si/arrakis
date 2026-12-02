@@ -116,9 +116,10 @@ Most competing hits come from other chapters of the Labor Code. Off-topic questi
 
 ### Compare journey scoping on a frozen benchmark
 
-Analyze uses the detected journey to scope its candidate search. To compare that
-routing with full-corpus and gold-label retrieval using BM25, run all three modes
-on the same frozen development split.
+Analyze uses single-turn analysis to scope its candidate search. Unknown and
+mixed turns search the full corpus. The response's journey still comes from
+the topic classifier. To compare turn routing with full-corpus and gold-label
+retrieval using BM25, run all three modes on the same frozen development split.
 
 ```bash
 for scope in none predicted oracle; do
@@ -128,10 +129,11 @@ for scope in none predicted oracle; do
 done
 ```
 
-`none` is the default. `predicted` uses Analyze's journey and `oracle` uses
-the gold case label as a routing upper bound. All modes use the same benchmark
-input locale. `report.json` records overall and per-journey evidence coverage
-at 1, 5, and 20, plus predicted versus gold journey disagreements. Coverage
+`none` is the default. `predicted` uses the same turn routing as Analyze and
+`oracle` uses the gold case label as a routing upper bound. All modes use the
+same benchmark input locale for BM25. `report.json` records overall and
+per-journey evidence coverage at 1, 5, and 20, plus routing disagreements
+with gold labels. Coverage
 requires one hit from every evidence group. The candidate list and Generate
 handoff follow `--top-k`, while the coverage calculation can inspect rank 20.
 

@@ -94,14 +94,14 @@ def test_analyze_scopes_only_for_a_detected_journey(packaged: bool) -> None:
     wage = "lexuz:-6257288:uz_latn:0:253"
     purchase = "lexuz:-4704:uz_latn:0:13"
     ranker = Bm25Index(
-        {wage: "ish haqi telefon", purchase: "ish haqi telefon telefon kafolat qaytarish"},
+        {wage: "ish haqi telefon", purchase: "ish haqi ish haqi telefon telefon"},
         corpus_manifest_sha256=MANIFEST,
     )
     index: Bm25Index | ReleaseIndex = (
         ReleaseIndex("fixture-release", ranker.revision, ranker) if packaged else ranker
     )
     request = REQUEST | {"release_id": "fixture-release"} if packaged else REQUEST
-    question = "Ish haqi telefon kafolat qaytarish"
+    question = "Ish haqi telefon"
     assert ranker.search(question, 1)[0].provision_version_id == purchase
 
     scoped = analyze(index, request | {"question": question, "top_k": 1})
@@ -109,9 +109,45 @@ def test_analyze_scopes_only_for_a_detected_journey(packaged: bool) -> None:
     assert [hit["provision_version_id"] for hit in scoped["candidates"]] == [wage]
     Draft7Validator(definition("analyze", "AnalyzeResponse")).validate(scoped)
 
-    fallback = analyze(index, request | {"question": "Telefon kafolat", "top_k": 1})
+    fallback = analyze(index, request | {"question": "Telefon hujjati", "top_k": 1})
     assert fallback["journey"] == "other"
     assert [hit["provision_version_id"] for hit in fallback["candidates"]] == [purchase]
+
+
+def test_analyze_scopes_purchase_with_unchanged_response_journey() -> None:
+    wage = "lexuz:-6257288:uz_latn:0:253"
+    purchase = "lexuz:-4704:uz_latn:0:13"
+    question = "Telefonni oldim, endi nima qilay?"
+    index = Bm25Index({wage: question, purchase: "telefonni"}, corpus_manifest_sha256=MANIFEST)
+    assert index.search(question, 1)[0].provision_version_id == wage
+
+    result = analyze(index, REQUEST | {"question": question, "top_k": 1})
+
+    assert result["journey"] == "other"
+    assert [hit["provision_version_id"] for hit in result["candidates"]] == [purchase]
+    Draft7Validator(definition("analyze", "AnalyzeResponse")).validate(result)
+
+
+@pytest.mark.parametrize(
+    ("question", "response_journey"),
+    [
+        ("Do'konda ishlayman, oylik bermayapti.", "other"),
+        ("Do'konda ishlayman, oylik bermayapti, telefon sotib oldim.", "purchase"),
+    ],
+)
+def test_analyze_searches_the_full_corpus_for_mixed_turns(
+    question: str, response_journey: str
+) -> None:
+    wage = "lexuz:-6257288:uz_latn:0:253"
+    purchase = "lexuz:-4704:uz_latn:0:13"
+    index = Bm25Index({wage: question, purchase: "do'konda"}, corpus_manifest_sha256=MANIFEST)
+    expected = [hit.provision_version_id for hit in index.search(question, 10)]
+    assert expected == [wage, purchase]
+
+    result = analyze(index, REQUEST | {"question": question})
+
+    assert result["journey"] == response_journey
+    assert [hit["provision_version_id"] for hit in result["candidates"]] == expected
 
 
 def test_analyze_keeps_detected_journey_when_act_is_absent() -> None:
