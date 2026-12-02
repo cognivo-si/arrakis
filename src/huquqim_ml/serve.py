@@ -10,7 +10,7 @@ from dataclasses import dataclass
 from hmac import compare_digest
 from pathlib import Path
 from time import perf_counter
-from typing import Any, Literal
+from typing import Any, Literal, cast
 from uuid import uuid4
 
 import httpx
@@ -28,7 +28,8 @@ from fastapi.responses import JSONResponse, Response
 
 from huquqim_ml.analyze.service import InvalidAnalyzeRequest, ReleaseUnavailable, analyze
 from huquqim_ml.generate.http import REQUEST_VALIDATOR, AsyncChatClient
-from huquqim_ml.generate.prompt import PROMPT_VERSION
+from huquqim_ml.generate.prompt import prompt_version
+from huquqim_ml.generate.request import GenerateRequest
 from huquqim_ml.retrieval.release import ReleaseIndex, load_index
 
 MAX_BODY_BYTES = 64 * 1024
@@ -49,6 +50,7 @@ class _RequestResult:
     candidate_count: int | None = None
     returned_claim_count: int | None = None
     abstained: bool | None = None
+    prompt_version: str | None = None
 
 
 def _error(status: int, code: str, message: str, request_id: str = "unknown") -> _RequestResult:
@@ -200,7 +202,7 @@ def create_app(
                 event["retrieval_revision"] = index.revision
                 event["candidate_count"] = result.candidate_count if result else None
             else:
-                event["prompt_version"] = PROMPT_VERSION
+                event["prompt_version"] = result.prompt_version if result else None
                 event["model_revision"] = model.revision if model else None
                 event["returned_claim_count"] = result.returned_claim_count if result else None
                 event["abstained"] = result.abstained if result else None
@@ -236,10 +238,12 @@ def create_app(
             return _error(503, "DEADLINE_EXCEEDED", "Model request timed out", request_id)
         except httpx.HTTPError:
             return _error(503, "MODEL_UNAVAILABLE", "Generate backend is unavailable", request_id)
+        version = prompt_version(cast(GenerateRequest, payload))
         return _RequestResult(
-            JSONResponse(response, headers={"X-Prompt-Version": PROMPT_VERSION}),
+            JSONResponse(response, headers={"X-Prompt-Version": version}),
             returned_claim_count=len(response["claims"]),
             abstained=response["abstain"],
+            prompt_version=version,
         )
 
     @app.post("/internal/v1/analyze")

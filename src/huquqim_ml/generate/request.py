@@ -8,7 +8,7 @@ BM25 hits, for offline evaluation and for exercising the Generate service.
 import json
 from collections.abc import Iterable, Sequence
 from pathlib import Path
-from typing import Literal, TypedDict
+from typing import Literal, NotRequired, TypedDict
 
 from huquqim_ml.corpus import ProvisionRow, verify_corpus
 from huquqim_ml.retrieval import Hit
@@ -16,6 +16,8 @@ from huquqim_ml.retrieval import Hit
 MAX_PASSAGES = 8
 MAX_HISTORY_TURNS = 6
 MAX_PASSAGE_CHARACTERS = 6000
+MAX_INTERVIEW_STEPS = 8
+MAX_QUESTIONS = 5
 
 Locale = Literal["uz_latn", "uz_cyrl", "ru"]
 
@@ -38,6 +40,19 @@ class Fact(TypedDict):
     value: str | None
 
 
+class Condition(TypedDict):
+    """The part of a passage that depends on the fact a question asks about."""
+
+    provision_version_id: str
+    quote: str
+
+
+class InterviewStep(TypedDict):
+    question: str
+    condition: Condition
+    answer: str  # the person's words, or "unknown"
+
+
 class GenerateRequest(TypedDict):
     request_id: str
     release_id: str
@@ -47,6 +62,15 @@ class GenerateRequest(TypedDict):
     facts: list[Fact]
     domain: str
     passages: list[Passage]
+    # Interview mode: present only when Go runs a guided interview.
+    desired_outcome: NotRequired[str | None]
+    interview: NotRequired[list[InterviewStep]]
+    questions_left: NotRequired[int]
+
+
+def is_interview(request: GenerateRequest) -> bool:
+    """Interview mode is on when the request carries an ``interview`` list, even an empty one."""
+    return "interview" in request
 
 
 def passage_from_provision(provision: ProvisionRow) -> Passage:
@@ -84,8 +108,14 @@ def build_request(
     hits: Sequence[Hit],
     history: Iterable[Turn] = (),
     facts: Iterable[Fact] = (),
+    interview: Iterable[InterviewStep] | None = None,
+    desired_outcome: str | None = None,
+    questions_left: int = 3,
 ) -> GenerateRequest:
-    """Build a request whose passages are the hit provisions, in rank order."""
+    """Build a request whose passages are the hit provisions, in rank order.
+
+    Passing ``interview`` (even empty) builds an interview-mode request.
+    """
     if not question.strip():
         raise ValueError("question is empty")
     if not hits:
@@ -100,7 +130,7 @@ def build_request(
     ]
     if missing:
         raise ValueError(f"hits are not in the corpus: {missing}")
-    return {
+    request: GenerateRequest = {
         "request_id": request_id,
         "release_id": release_id,
         "question": question,
@@ -113,3 +143,15 @@ def build_request(
             for hit in sorted(hits, key=lambda hit: hit.rank)
         ],
     }
+    if interview is not None:
+        steps = list(interview)
+        if len(steps) > MAX_INTERVIEW_STEPS:
+            raise ValueError(f"at most {MAX_INTERVIEW_STEPS} interview steps, got {len(steps)}")
+        if not 0 <= questions_left <= MAX_QUESTIONS:
+            raise ValueError(f"questions_left must be 0 to {MAX_QUESTIONS}, got {questions_left}")
+        request["interview"] = steps
+        request["desired_outcome"] = desired_outcome
+        request["questions_left"] = questions_left
+    elif desired_outcome is not None:
+        raise ValueError("desired_outcome needs interview mode")
+    return request

@@ -10,7 +10,7 @@ from jsonschema import Draft7Validator
 from huquqim_ml.contracts import definition
 from huquqim_ml.generate.client import SERVER_PRESETS, chat_body
 from huquqim_ml.generate.prompt import build_messages, reply_schema
-from huquqim_ml.generate.request import GenerateRequest
+from huquqim_ml.generate.request import GenerateRequest, is_interview
 from huquqim_ml.generate.service import to_response
 
 _MAX_MODEL_RESPONSE_BYTES = 256 * 1024
@@ -67,7 +67,7 @@ class AsyncChatClient:
         """Return a schema-valid result after the caller validates the request."""
         request = cast(GenerateRequest, payload)
         if request["passages"]:
-            schema = reply_schema(len(request["passages"]))
+            schema = reply_schema(len(request["passages"]), interview=is_interview(request))
             reply = await self._complete(request, schema)
             response = (
                 to_response(request, reply, self.revision)
@@ -81,7 +81,7 @@ class AsyncChatClient:
                     pass
                 else:
                     return response
-        return {
+        abstention: dict[str, Any] = {
             "request_id": request["request_id"],
             "model_revision": self.revision,
             "abstain": True,
@@ -89,3 +89,6 @@ class AsyncChatClient:
             "follow_up_question": None,
             "risk_flags": [],
         }
+        if is_interview(request):
+            abstention["follow_up"] = None
+        return abstention

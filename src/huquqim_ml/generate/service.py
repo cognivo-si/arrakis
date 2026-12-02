@@ -6,8 +6,8 @@ from dataclasses import dataclass
 from typing import Any
 
 from huquqim_ml.generate.client import Completer
-from huquqim_ml.generate.prompt import PROMPT_VERSION, build_messages, reply_schema
-from huquqim_ml.generate.request import GenerateRequest
+from huquqim_ml.generate.prompt import build_messages, prompt_version, reply_schema
+from huquqim_ml.generate.request import GenerateRequest, is_interview
 from huquqim_ml.generate.verify import Verification, verify_response
 
 
@@ -31,7 +31,8 @@ def generate(request: GenerateRequest, completer: Completer) -> Generation:
     """
     passage_count = len(request["passages"])
     started = time.monotonic()
-    completion = completer.complete(build_messages(request), reply_schema(passage_count))
+    schema = reply_schema(passage_count, interview=is_interview(request))
+    completion = completer.complete(build_messages(request), schema)
     reply_text = completion.text
     seconds = round(time.monotonic() - started, 3)
 
@@ -42,7 +43,7 @@ def generate(request: GenerateRequest, completer: Completer) -> Generation:
         response,
         verification,
         completer.model,
-        PROMPT_VERSION,
+        prompt_version(request),
         seconds,
         first_token_seconds=completion.first_token_seconds,
         prompt_tokens=completion.prompt_tokens,
@@ -75,13 +76,33 @@ def to_response(
             if isinstance(citation, dict)
         ]
         claims.append({"text": claim.get("text"), "citations": citations})
-    return {
+    response = {
         "request_id": request["request_id"],
         "model_revision": model_revision,
         "abstain": reply.get("abstain"),
         "claims": claims,
         "follow_up_question": reply.get("follow_up_question"),
         "risk_flags": _unique(reply.get("risk_flags")),
+    }
+    if is_interview(request):
+        # Interview replies carry the question only in follow_up, so a client cannot show it
+        # without verifying its condition quote.
+        response["follow_up_question"] = None
+        response["follow_up"] = _follow_up(ids, reply.get("follow_up"))
+    return response
+
+
+def _follow_up(ids: list[str], follow_up: object) -> object:
+    """Map the reply's passage number to an ID; leave anything malformed to the schema check."""
+    if not isinstance(follow_up, dict):
+        return follow_up
+    return {
+        "text": follow_up.get("text"),
+        "condition": {
+            "provision_version_id": _passage_id(ids, follow_up.get("passage")),
+            "quote": follow_up.get("quote"),
+        },
+        "options": follow_up.get("options"),
     }
 
 
