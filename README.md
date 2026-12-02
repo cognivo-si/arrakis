@@ -78,6 +78,12 @@ uv run python -m huquqim_ml.cli search "$CORPUS" "Eng kam ish haqi" --top-k 8
 
 Search normalizes apostrophe variants (oʻ, o‘, o’, o`). There is no score threshold, so an unrelated question can still return weak hits.
 
+Pass `--journey wages` or `--journey purchase` to `search` and `search-index` to
+restrict candidates to the Labour Code (`-6257288`) or the consumer rights act
+(`-4704`) before applying the rank cutoff. Omitted, unknown, and mixed journeys
+search the full index. A known journey whose act is absent from that index raises
+an error. BM25 keeps the full index's scoring statistics.
+
 BM25 v2 tries Uzbek Latin transliteration for unlabeled Cyrillic queries unless
 the detector is confident they are Russian. Queries with uncertain language
 still try Latin, then retry the original tokens if the converted query has no
@@ -106,6 +112,19 @@ The same 11 draft questions on the 2,183-article `core` corpus, with retrieval o
 | `core` | `suffix` | 0.29 | 0.86 | 0.86 | 0.00 |
 
 Most competing hits come from other chapters of the Labor Code. Off-topic questions now match the related acts, such as the car question matching consumer-rights law and the custody question matching the Family Code. Results on the 29-article corpus therefore overstate retrieval quality.
+
+### Compare journey scoping on a frozen benchmark
+
+```bash
+python -m experiments.retrieval_vocabulary "$CORPUS" "$BENCH" --oracle-journey
+```
+
+The comparison uses the development split and reads each journey from the gold
+case label. The **oracle journey** report pairs full-corpus and scoped coverage
+at ranks 1, 5, and 20. Each summary includes the answerable case count and IDs
+that lost evidence coverage, overall and by journey. Coverage requires one hit
+from every evidence group. Add `--dense-device cuda --dense-model BAAI/bge-m3`
+in the CUDA environment from the lab runbook to include dense retrieval.
 
 ### Build and search a pinned evidence release
 
