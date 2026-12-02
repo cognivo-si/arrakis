@@ -1,6 +1,6 @@
 {
   "$schema": "http://json-schema.org/draft-07/schema#",
-  "$comment": "GenerateRequest, GenerateResponse and the types they reference, copied unchanged from the v2 wire definitions (urn:huquqim:contracts:v2). Validate against one definition, e.g. huquqim_ml.contracts.definition(\"generate\", \"GenerateRequest\").",
+  "$comment": "GenerateRequest, GenerateResponse and the types they reference, copied unchanged from the v2 wire definitions (urn:huquqim:contracts:v2). Validate against one definition, e.g. huquqim_ml.contracts.definition(\"generate\", \"GenerateRequest\"). Interview mode (desired_outcome, interview, questions_left, follow_up) is additive: a request without interview gets the v2 response.",
   "definitions": {
     "GenerateRequest": {
       "description": "Go -> private LLM service. Passages are supplied by Go from canonical storage; the model sees nothing else.",
@@ -62,6 +62,34 @@
           },
           "minItems": 1,
           "maxItems": 8
+        },
+        "desired_outcome": {
+          "description": "Interview mode: the outcome the person wants, in their words.",
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 300,
+              "pattern": "\\S"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "interview": {
+          "description": "Present only in interview mode: questions already asked and the answers. Its presence switches the response to follow_up.",
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/InterviewStep"
+          },
+          "maxItems": 8
+        },
+        "questions_left": {
+          "description": "Interview mode: how many more questions Go allows. 0 means no follow_up.",
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 5
         }
       }
     },
@@ -150,6 +178,17 @@
             "$ref": "#/definitions/RiskFlag"
           },
           "uniqueItems": true
+        },
+        "follow_up": {
+          "description": "Interview mode only. Untrusted: Go verifies the condition quote like a claim quote.",
+          "anyOf": [
+            {
+              "$ref": "#/definitions/FollowUp"
+            },
+            {
+              "type": "null"
+            }
+          ]
         }
       }
     },
@@ -395,6 +434,81 @@
         "violence",
         "other_high"
       ]
+    },
+    "Condition": {
+      "description": "The part of a passage that depends on the fact a question asks about.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "provision_version_id",
+        "quote"
+      ],
+      "properties": {
+        "provision_version_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "quote": {
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 600
+        }
+      }
+    },
+    "InterviewStep": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "question",
+        "condition",
+        "answer"
+      ],
+      "properties": {
+        "question": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 300,
+          "pattern": "\\S"
+        },
+        "condition": {
+          "$ref": "#/definitions/Condition"
+        },
+        "answer": {
+          "description": "The person's answer, or the literal \"unknown\".",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200,
+          "pattern": "\\S"
+        }
+      }
+    },
+    "FollowUp": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "text",
+        "condition",
+        "options"
+      ],
+      "properties": {
+        "text": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 300
+        },
+        "condition": {
+          "$ref": "#/definitions/Condition"
+        },
+        "options": {
+          "type": "array",
+          "maxItems": 4,
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 60
+          }
+        }
+      }
     }
   }
 }
