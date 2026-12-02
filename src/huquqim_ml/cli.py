@@ -66,6 +66,7 @@ def main(argv: list[str] | None = None) -> None:
     search.add_argument("question")
     search.add_argument("--top-k", type=int, default=DEFAULT_TOP_K)
     search.add_argument("--analyzer", choices=ANALYZERS, default=DEFAULT_ANALYZER)
+    search.add_argument("--journey", help="wages or purchase to limit candidates by act")
 
     build = commands.add_parser("build-index", help="build both indexes from an evidence release")
     build.add_argument("release", type=Path)
@@ -77,6 +78,7 @@ def main(argv: list[str] | None = None) -> None:
     lookup.add_argument("release_id")
     lookup.add_argument("scope", choices=("reviewed", "related"))
     lookup.add_argument("question")
+    lookup.add_argument("--journey", help="wages or purchase to limit candidates by act")
     lookup.add_argument("--top-k", type=int, default=10)
     lookup.add_argument("--manifest-sha256", help="expected SHA-256 of the index manifest")
 
@@ -139,7 +141,10 @@ def main(argv: list[str] | None = None) -> None:
             result = {
                 "release_id": packaged.release_id,
                 "retrieval_revision": packaged.revision,
-                "hits": [asdict(hit) for hit in packaged.search(args.question, args.top_k)],
+                "hits": [
+                    asdict(hit)
+                    for hit in packaged.search(args.question, args.top_k, journey=args.journey)
+                ],
             }
         elif args.command == "analyze":
             request = json.loads(args.request.read_bytes())
@@ -154,7 +159,10 @@ def main(argv: list[str] | None = None) -> None:
             index = Bm25Index.from_corpus(args.corpus, args.analyzer)
             result = {
                 "corpus_manifest_sha256": index.corpus_manifest_sha256,
-                "hits": [asdict(hit) for hit in index.search(args.question, args.top_k)],
+                "hits": [
+                    asdict(hit)
+                    for hit in index.search(args.question, args.top_k, journey=args.journey)
+                ],
             }
     except (OSError, ValueError) as error:
         parser.exit(1, f"error: {error}\n")

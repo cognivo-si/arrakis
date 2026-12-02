@@ -163,3 +163,37 @@ def test_refuses_a_tampered_corpus(tmp_path: Path) -> None:
 
     with pytest.raises(ValueError, match="hash mismatch"):
         Bm25Index.from_corpus(corpus)
+
+
+def test_search_scopes_candidates_before_top_k() -> None:
+    wage = "lexuz:-6257288:uz_latn:0:253"
+    purchase = "lexuz:-4704:uz_latn:0:13"
+    index = Bm25Index({wage: "telefon sozlandi", purchase: "telefon telefon kafolat"})
+
+    assert index.search("telefon kafolat", top_k=1)[0].provision_version_id == purchase
+    hits = index.search("telefon kafolat", top_k=1, journey="wages")
+    assert [(hit.rank, hit.provision_version_id) for hit in hits] == [(1, wage)]
+    assert (
+        index.search("telefon kafolat", top_k=1, journey="purchase")[0].provision_version_id
+        == purchase
+    )
+    for journey in (None, "mixed", "unknown", "other"):
+        assert index.search("telefon kafolat", journey=journey) == index.search("telefon kafolat")
+
+
+def test_missing_journey_act_is_distinct_from_no_matching_terms() -> None:
+    wage = "lexuz:-6257288:uz_latn:0:253"
+    index = Bm25Index({wage: "maosh"})
+
+    assert index.search("kafolat", journey="wages") == []
+    with pytest.raises(ValueError, match="purchase.*-4704"):
+        index.search("kafolat", journey="purchase")
+
+
+def test_scoped_search_retries_original_terms_inside_scope() -> None:
+    wage = "lexuz:-6257288:uz_latn:0:253"
+    purchase = "lexuz:-4704:uz_latn:0:13"
+    index = Bm25Index({wage: "манзил", purchase: "manzil"})
+
+    assert index.search("Манзил")[0].provision_version_id == purchase
+    assert index.search("Манзил", journey="wages")[0].provision_version_id == wage

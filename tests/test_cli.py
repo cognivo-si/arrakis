@@ -33,7 +33,7 @@ def test_cli_search_prints_ranked_hits(tmp_path: Path, capsys: pytest.CaptureFix
     )
     capsys.readouterr()
 
-    main(["search", str(corpus), "Mehnatga haq toʻlash", "--top-k", "1"])
+    main(["search", str(corpus), "Mehnatga haq toʻlash", "--top-k", "1", "--journey", "wages"])
 
     result = json.loads(capsys.readouterr().out)
     assert len(result["corpus_manifest_sha256"]) == 64
