@@ -1,4 +1,5 @@
 import json
+import os
 import struct
 import sys
 from pathlib import Path
@@ -377,3 +378,19 @@ def test_cli_requires_a_dense_device_to_save_vectors(
     with pytest.raises(SystemExit, match="2"):
         main()
     assert "--save-vectors requires --dense-device" in capsys.readouterr().err
+
+
+def test_dense_import_disables_hub_safetensors_conversion(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    import importlib
+
+    from experiments import retrieval_dense
+
+    monkeypatch.delenv("DISABLE_SAFETENSORS_CONVERSION", raising=False)
+    importlib.reload(retrieval_dense)
+    assert os.environ["DISABLE_SAFETENSORS_CONVERSION"] == "true"
+
+    monkeypatch.setenv("DISABLE_SAFETENSORS_CONVERSION", "false")
+    importlib.reload(retrieval_dense)
+    assert os.environ["DISABLE_SAFETENSORS_CONVERSION"] == "false"

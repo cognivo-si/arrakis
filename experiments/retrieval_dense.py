@@ -2,6 +2,7 @@
 
 import json
 import math
+import os
 import platform
 import sys
 from collections import defaultdict
@@ -12,6 +13,10 @@ from time import perf_counter
 from typing import Any
 
 from huquqim_ml.common.io import json_line, json_lines, sha256_hex, write_new_directory
+
+# Loading a pytorch_model.bin otherwise starts a background request that asks the Hub to
+# convert the weights to safetensors. The pinned .bin is what runs; keep the run offline-clean.
+os.environ.setdefault("DISABLE_SAFETENSORS_CONVERSION", "true")
 
 DEFAULT_MODEL = "intfloat/multilingual-e5-small"
 CHUNK_TOKENS = 384
