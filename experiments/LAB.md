@@ -444,17 +444,27 @@ local snapshot. The 12 GB RAM machine only needs one BGE-M3 process at a time.
 Keep the answer model and other model servers stopped for this retrieval run.
 [Pinned model weight metadata](https://huggingface.co/BAAI/bge-m3/blob/5617a9f61b028005a4858fdac845db406aefb181/pytorch_model.bin)
 
+Run the dense parity checks before comparing latency or choosing a mode. On the
+34 answerable dev questions, dense `--journey-scope none` should be near
+**19/25/33** at ranks 1/5/20. Dense `--journey-scope oracle` must be within one
+question at each cutoff of **21/29/33**, the BGE-M3 lab result from
+`finetune_ict --epochs 0` on the journey-scoped corpora. If the oracle check
+misses, stop and report the dense reports, observed counts, and device. The
+service encoder stack differs from the earlier lab stack, so resolve the parity
+gap before using these runs to choose a mode.
+
 ```powershell
 $Devices = if ($GpuReady) { @('cuda', 'cpu') } else { @('cpu') }
 $Scopes = @('predicted', 'oracle')
-foreach ($Scope in $Scopes) {
+foreach ($Scope in (@('none') + $Scopes)) {
     & $Python -m huquqim_ml.cli evaluate $Core $Cases "$Run\bm25-$Scope" `
         --benchmark $Bench --split dev --retrieval-only --retriever bm25 --journey-scope $Scope
     if ($LASTEXITCODE -ne 0) { throw "BM25 $Scope failed" }
 }
 foreach ($Device in $Devices) {
     foreach ($Mode in @('dense', 'hybrid')) {
-        foreach ($Scope in $Scopes) {
+        $ModeScopes = if ($Mode -eq 'dense') { @('none', 'oracle', 'predicted') } else { $Scopes }
+        foreach ($Scope in $ModeScopes) {
             $Out = "$Run\$Mode-$Scope-$Device"
             & $Python -m huquqim_ml.cli evaluate $Core $Cases $Out `
                 --benchmark $Bench --split dev --retrieval-only --retriever $Mode `
@@ -462,6 +472,24 @@ foreach ($Device in $Devices) {
                 --journey-scope $Scope
             if ($LASTEXITCODE -ne 0) { throw "$Mode $Scope $Device failed" }
             $Report = Get-Content "$Out\report.json" -Raw | ConvertFrom-Json
+            if ($Mode -eq 'dense' -and $Scope -ne 'predicted') {
+                $Hits = @(foreach ($Cutoff in @(1, 5, 20)) {
+                    $Metric = $Report.summary.retrieval.PSObject.Properties["coverage@$Cutoff"].Value
+                    if ($Metric.n -ne 34 -or $null -eq $Metric.value) {
+                        throw "Unexpected dense dev denominator. Report $Out\report.json."
+                    }
+                    [int][Math]::Round($Metric.value * $Metric.n)
+                })
+                Write-Host "Dense $Scope $Device top1/5/20 $($Hits -join '/')"
+                if ($Scope -eq 'oracle') {
+                    $Expected = @(21, 29, 33)
+                    for ($i = 0; $i -lt $Expected.Count; $i++) {
+                        if ([Math]::Abs($Hits[$i] - $Expected[$i]) -gt 1) {
+                            throw "Dense oracle parity missed. Stop and report $Out\report.json."
+                        }
+                    }
+                }
+            }
             $Report.summary.retrieval.latency_seconds | Format-List
         }
     }
