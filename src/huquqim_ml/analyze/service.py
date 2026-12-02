@@ -1,6 +1,6 @@
 """Journey, domain and candidate retrieval for Analyze requests."""
 
-from collections.abc import Callable
+from collections.abc import Callable, Iterable, Mapping
 from typing import Any, TypedDict
 
 from jsonschema import Draft7Validator
@@ -14,6 +14,8 @@ from huquqim_ml.retrieval.release import ReleaseIndex
 from huquqim_ml.retrieval.scopes import JourneyScopeUnavailable
 
 _REQUEST = Draft7Validator(definition("analyze", "AnalyzeRequest"))
+MAX_SEARCH_CONTEXT = 4000
+UNKNOWN_ANSWER = "unknown"
 
 
 class InvalidAnalyzeRequest(ValueError):
@@ -38,6 +40,27 @@ def analyze_text(
     return TextAnalysis(
         journey=journey, domain=domain, mentions=extract_mentions(question, supplied_fields)
     )
+
+
+def interview_search_context(story: str, steps: Iterable[Mapping[str, Any]]) -> str | None:
+    """Build ``search_context`` from the first message and the answered interview questions.
+
+    An "unknown" answer adds nothing to search, so it is left out. Go builds the same
+    text: the story, then one "question answer" line per answered step.
+    """
+    lines = [story.strip()]
+    lines += [
+        f"{step['question'].strip()} {step['answer'].strip()}"
+        for step in steps
+        if step["answer"].strip() != UNKNOWN_ANSWER
+    ]
+    context = "\n".join(line for line in lines if line)[:MAX_SEARCH_CONTEXT]
+    return context if context.strip() else None
+
+
+def search_query(question: str, search_context: str | None) -> str:
+    """The ranking query: the latest question first, then the earlier context."""
+    return question if not search_context else f"{question}\n{search_context}"
 
 
 def analyze(
@@ -68,15 +91,17 @@ def analyze(
         request.get("history", []),
         {fact["field"] for fact in request["facts"]},
     )
+    # Routing reads only the latest question, so an earlier answer cannot switch the journey.
     journey = retrieval_journey(question, request["locale"])
+    query = search_query(question, request.get("search_context"))
     # Draft 7 accepts integral JSON numbers such as 2.0 for an integer field.
     top_k = int(request.get("top_k", 10))
     try:
         if isinstance(index, ReleaseIndex):
-            hits = index.search(question, top_k, checkpoint=checkpoint, journey=journey)
+            hits = index.search(query, top_k, checkpoint=checkpoint, journey=journey)
         else:
             hits = index.search(
-                question, top_k, round_scores=False, checkpoint=checkpoint, journey=journey
+                query, top_k, round_scores=False, checkpoint=checkpoint, journey=journey
             )
     except JourneyScopeUnavailable:
         hits = []

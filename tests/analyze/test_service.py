@@ -7,7 +7,7 @@ from typing import Any
 import pytest
 from jsonschema import Draft7Validator
 
-from huquqim_ml.analyze import analyze
+from huquqim_ml.analyze import analyze, interview_search_context, search_query
 from huquqim_ml.cli import main
 from huquqim_ml.contracts import definition
 from huquqim_ml.corpus import prepare_corpus
@@ -157,3 +157,60 @@ def test_analyze_keeps_detected_journey_when_act_is_absent() -> None:
     assert result["release_id"] == REQUEST["release_id"]
     assert result["journey"] == "wages"
     assert result["candidates"] == []
+
+
+def test_search_context_widens_ranking_but_not_labels() -> None:
+    index = Bm25Index({"p1": "ijara shartnoma", "p2": "boshqa"}, corpus_manifest_sha256=MANIFEST)
+    question = REQUEST | {"question": "Endi nima qilay?"}
+
+    plain = analyze(index, question)
+    widened = analyze(index, question | {"search_context": "Ijara shartnoma muddati tugadi."})
+
+    assert plain["candidates"] == []
+    assert [hit["provision_version_id"] for hit in widened["candidates"]] == ["p1"]
+    labels = ("journey", "domain", "mentions")
+    assert [widened[key] for key in labels] == [plain[key] for key in labels]
+    Draft7Validator(definition("analyze", "AnalyzeResponse")).validate(widened)
+
+
+def test_search_context_does_not_switch_the_routed_journey() -> None:
+    wage = "lexuz:-6257288:uz_latn:0:253"
+    purchase = "lexuz:-4704:uz_latn:0:13"
+    index = Bm25Index(
+        {wage: "ish haqi ish haqi", purchase: "telefonni"}, corpus_manifest_sha256=MANIFEST
+    )
+    request = REQUEST | {"question": "Telefonni oldim, endi nima qilay?"}
+    query = search_query(request["question"], "Ish haqi bermayapti.")
+    assert index.search(query, 1)[0].provision_version_id == wage
+
+    result = analyze(index, request | {"search_context": "Ish haqi bermayapti."})
+
+    assert result["journey"] == analyze(index, request)["journey"]
+    assert [hit["provision_version_id"] for hit in result["candidates"]] == [purchase]
+
+
+@pytest.mark.parametrize("context", ["", "   ", "x" * 4001])
+def test_analyze_rejects_a_blank_or_long_search_context(context: str) -> None:
+    index = Bm25Index({"p1": "haq"}, corpus_manifest_sha256=MANIFEST)
+    with pytest.raises(ValueError, match="invalid AnalyzeRequest"):
+        analyze(index, REQUEST | {"search_context": context})
+
+
+def test_interview_search_context_keeps_answered_steps_only() -> None:
+    steps = [
+        {"question": "Do'kondanmi? ", "answer": "ha"},
+        {"question": "Chek bormi?", "answer": "unknown"},
+        {"question": "Necha kun oldin?", "answer": " 20 kun "},
+    ]
+
+    context = interview_search_context(" Telefon buzildi. ", steps)
+
+    assert context == "Telefon buzildi.\nDo'kondanmi? ha\nNecha kun oldin? 20 kun"
+    assert search_query("Pulimni qaytaradimi?", context) == f"Pulimni qaytaradimi?\n{context}"
+    assert search_query("Pulimni qaytaradimi?", None) == "Pulimni qaytaradimi?"
+
+
+def test_interview_search_context_is_none_when_empty_and_capped_when_long() -> None:
+    assert interview_search_context("  ", [{"question": "?", "answer": "unknown"}]) is None
+    long = interview_search_context("x" * 5000, [])
+    assert long is not None and len(long) == 4000
