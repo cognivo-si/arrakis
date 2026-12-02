@@ -1,19 +1,35 @@
-"""Internal turn analysis for wage facts and dismissal cues."""
+"""Internal turn analysis for wage and purchase facts and dismissal cues."""
 
 import re
+from collections.abc import Mapping
 from typing import Literal, TypedDict
 from unicodedata import category
 
+from huquqim_ml.analyze.purchases import (
+    NEW_ITEM,
+    PURCHASE_CUE,
+    PurchaseEvidence,
+    PurchaseField,
+    PurchaseValue,
+    purchase_facts,
+    short_purchase_reply,
+)
 from huquqim_ml.analyze.topics import classify
 from huquqim_ml.common.language import InputLanguage, detect_input_language
 from huquqim_ml.common.text import APOSTROPHES
 
 type Journey = Literal["wages", "purchase", "unknown", "mixed"]
 type WageField = Literal["payment_month", "payment_year", "payment_status"]
-type Field = WageField | Literal["defect_reported", "days_after_purchase", "seller_type"]
+type Field = WageField | PurchaseField
 type PaymentStatus = Literal["none", "partial", "full"]
 type WageValue = int | PaymentStatus | Literal["unknown"]
+type FactValue = WageValue | PurchaseValue
 type ProposalKind = Literal["new", "answer_to_pending", "correction"]
+_PURCHASE_FIELDS: tuple[PurchaseField, ...] = (
+    "days_after_purchase",
+    "defect_reported",
+    "seller_type",
+)
 
 
 class Scope(TypedDict):
@@ -29,7 +45,7 @@ class PendingQuestion(TypedDict):
 
 class ConfirmedFact(TypedDict):
     field: Field
-    value: WageValue | Literal["yes", "no", "business", "private"]
+    value: FactValue
     scope_id: str
 
 
@@ -44,8 +60,8 @@ class TurnInput(TypedDict):
 
 
 class _Evidence(TypedDict):
-    field: WageField
-    value: WageValue
+    field: Field
+    value: FactValue
     start: int
     end: int
 
@@ -233,9 +249,8 @@ def _by_month(clauses: list[list[_Evidence]]) -> dict[int | None, list[_Evidence
     return groups
 
 
-def _short_reply(text: str, field: Field) -> _Evidence | None:
-    if field not in ("payment_month", "payment_year", "payment_status"):
-        return None
+def _reply_bounds(text: str) -> tuple[int, int]:
+    """Trim spaces, emoji, final punctuation and a leading correction marker."""
     left, right = 0, len(text)
     while left < right and (text[left].isspace() or category(text[left]) == "So"):
         left += 1
@@ -246,8 +261,17 @@ def _short_reply(text: str, field: Field) -> _Evidence | None:
     correction = _CORRECTION.match(text, left, right)
     if correction and (separator := _CORRECTION_SEPARATOR.match(text, correction.end(), right)):
         left = separator.end()
+    return left, right
+
+
+def _short_reply(text: str, field: Field) -> _Evidence | PurchaseEvidence | None:
+    left, right = _reply_bounds(text)
+    if left == right:
+        return None
     if _UNKNOWN.fullmatch(text, left, right):
-        return _evidence(field, "unknown", (left, right))
+        return _Evidence(field=field, value="unknown", start=left, end=right)
+    if field in _PURCHASE_FIELDS:
+        return short_purchase_reply(text, left, right, field)
     if field == "payment_year" and (year := _SHORT_YEAR.fullmatch(text, left, right)):
         return _evidence(field, int(year[1]), year.span(1))
     if field == "payment_month":
@@ -272,7 +296,7 @@ def _single_value(facts: list[_Evidence], field: WageField) -> _Evidence | None:
 
 
 def _compatible_scopes(
-    confirmed: dict[str, dict[Field, int | str]],
+    confirmed: dict[str, dict[Field, FactValue]],
     month: int | None,
     year: int | None,
 ) -> list[str]:
@@ -302,8 +326,63 @@ def _dismissal_cues(text: str) -> list[RiskCue]:
     ]
 
 
+_SENTENCE = re.compile(r"([^.!?\n…]+)([.!?\n…]*)")
+
+
+def _stated_purchase_facts(text: str) -> list[PurchaseEvidence]:
+    """Purchase facts from statements only; a question sentence asserts nothing."""
+    facts = []
+    for sentence in _SENTENCE.finditer(text):
+        if "?" not in sentence[2]:
+            facts.extend(purchase_facts(text, *sentence.span(1)))
+    return facts
+
+
+def _propose_purchase(
+    turn: TurnInput,
+    text: str,
+    facts: list[PurchaseEvidence],
+    kinds: Mapping[str, str],
+    known: dict[str, dict[Field, FactValue]],
+    pending: PendingQuestion | None,
+    result: TurnAnalysis,
+) -> None:
+    """Bind purchase facts to one item; a second item or an unclear one gets no guess."""
+    result["journey"] = "purchase"
+    if not facts:
+        return
+    items = [scope for scope, kind in kinds.items() if kind == "purchase_item"]
+    active = turn["active_scope_id"]
+    if not items or NEW_ITEM.search(text):
+        scope_id = f"new:{turn['turn_id']}:purchase_item:1"
+        result["proposed_scopes"].append(Scope(scope_id=scope_id, kind="purchase_item"))
+    elif active is not None and active in items:
+        scope_id = active
+    elif len(items) == 1:
+        scope_id = items[0]
+    else:
+        return
+    for field in _PURCHASE_FIELDS:
+        matching = [fact for fact in facts if fact["field"] == field]
+        if len({fact["value"] for fact in matching}) != 1:
+            continue
+        fact = matching[0]
+        previous = known.get(scope_id, {}).get(field)
+        if previous == fact["value"]:
+            continue
+        kind: ProposalKind
+        if previous not in (None, "unknown"):
+            kind = "correction"
+        elif pending is not None and (pending["field"], pending["scope_id"]) == (field, scope_id):
+            kind = "answer_to_pending"
+        else:
+            kind = "new"
+        result["fact_proposals"].append(FactProposal(**fact, scope_id=scope_id, kind=kind))
+    result["fact_proposals"].sort(key=lambda fact: fact["start"])
+
+
 def analyze_turn(turn: TurnInput) -> TurnAnalysis:
-    """Propose wage facts and risk cues using only this turn and supplied state."""
+    """Propose wage or purchase facts and risk cues using only this turn and supplied state."""
     question = turn["question"]
     # Replace only one-code-point apostrophes and match case-insensitively in place.
     text = question.translate(APOSTROPHES)
@@ -314,29 +393,20 @@ def analyze_turn(turn: TurnInput) -> TurnAnalysis:
         fact_proposals=[],
         risk_cues=_dismissal_cues(text),
     )
-    confirmed: dict[str, dict[Field, int | str]] = {
-        scope["scope_id"]: {} for scope in turn["scopes"] if scope["kind"] == "pay_period"
-    }
+    kinds = {scope["scope_id"]: scope["kind"] for scope in turn["scopes"]}
+    known: dict[str, dict[Field, FactValue]] = {scope: {} for scope in kinds}
     for prior in turn["confirmed_facts"]:
-        if prior["scope_id"] in confirmed:
-            confirmed[prior["scope_id"]][prior["field"]] = prior["value"]
-
-    has_wage_word = _WAGE_WORD.search(text) is not None
-    legacy_journey, domain = classify(question, [])
-    if legacy_journey == "purchase" or _PURCHASE_CUE.search(text):
-        # Cues to both journeys: Go asks which one the user means before using any fact.
-        result["journey"] = "mixed" if has_wage_word else "purchase"
-        return result
-    if not has_wage_word and domain not in ("wages", "employment", "other"):
-        return result
+        if prior["scope_id"] in known:
+            known[prior["scope_id"]][prior["field"]] = prior["value"]
+    confirmed = {scope: values for scope, values in known.items() if kinds[scope] == "pay_period"}
 
     explicit_correction = _CORRECTION.search(text) is not None
     pending = turn["pending_question"]
-    if pending is not None and pending["scope_id"] in confirmed:
+    if pending is not None and pending["scope_id"] in known:
         reply = _short_reply(text, pending["field"])
         if reply is not None:
             scope_id = pending["scope_id"]
-            previous = confirmed[scope_id].get(reply["field"])
+            previous = known[scope_id].get(reply["field"])
             kind: ProposalKind = "answer_to_pending"
             if (
                 explicit_correction
@@ -344,16 +414,36 @@ def analyze_turn(turn: TurnInput) -> TurnAnalysis:
                 and reply["value"] != "unknown"
             ):
                 kind = "correction"
-            result["journey"] = "wages"
+            result["journey"] = "wages" if kinds[scope_id] == "pay_period" else "purchase"
             result["fact_proposals"].append(FactProposal(**reply, scope_id=scope_id, kind=kind))
             return result
+
+    has_wage_word = _WAGE_WORD.search(text) is not None
+    legacy_journey, domain = classify(question, [])
+    stated = _stated_purchase_facts(text)
+    active = turn["active_scope_id"]
+    on_item = active is not None and kinds.get(active) == "purchase_item"
+    if (
+        legacy_journey == "purchase"
+        or _PURCHASE_CUE.search(text)
+        or PURCHASE_CUE.search(text)
+        or any(fact["field"] != "days_after_purchase" for fact in stated)
+        or (on_item and stated)
+    ):
+        if has_wage_word:
+            # Cues to both journeys: Go asks which one the user means before using any fact.
+            result["journey"] = "mixed"
+        else:
+            _propose_purchase(turn, text, stated, kinds, known, pending, result)
+        return result
+    if not has_wage_word and domain not in ("wages", "employment", "other"):
+        return result
 
     grouped = _by_month(_clause_facts(text))
     has_facts = any(grouped.values())
     if not has_wage_word and not (has_facts and (confirmed or _PAYMENT_VERB.search(text))):
         return result
     result["journey"] = "wages"
-    active = turn["active_scope_id"]
     known_periods = confirmed
     if len(grouped) > 1:
         # One unnamed active period could refer to any of the mentioned months.

@@ -240,8 +240,15 @@ def test_topic_switch_does_not_populate_a_pending_wage_field() -> None:
         confirmed=[_OCTOBER_MONTH],
     )
     result = analyze_turn(turn)
-    assert result["journey"] != "wages"
-    assert result["fact_proposals"] == [] and result["proposed_scopes"] == []
+    assert result["journey"] == "purchase"
+    assert result["proposed_scopes"] == [
+        {"scope_id": "new:test-turn:purchase_item:1", "kind": "purchase_item"}
+    ]
+    assert [fact["field"] for fact in result["fact_proposals"]] == [
+        "days_after_purchase",
+        "defect_reported",
+    ]
+    assert all(fact["scope_id"] != "october" for fact in result["fact_proposals"])
 
 
 @pytest.mark.parametrize("apostrophe", ["'", "‘", "’", "ʻ"])

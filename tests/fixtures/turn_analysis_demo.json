@@ -472,6 +472,477 @@
       "fact_evidence": [
         "Остальное тоже уже выплатили"
       ]
+    },
+    {
+      "turn": {
+        "turn_id": "p-latn-1",
+        "question": "Telefon oldim. Ikki kundan keyin ishlamay qoldi.",
+        "answer_locale": "uz_latn",
+        "scopes": [],
+        "active_scope_id": null,
+        "pending_question": null,
+        "confirmed_facts": []
+      },
+      "expected": {
+        "journey": "purchase",
+        "input_language": {
+          "language": "uz",
+          "script": "Latn",
+          "uncertain": false
+        },
+        "proposed_scopes": [
+          {
+            "scope_id": "new:p-latn-1:purchase_item:1",
+            "kind": "purchase_item"
+          }
+        ],
+        "fact_proposals": [
+          {
+            "field": "days_after_purchase",
+            "value": 2,
+            "start": 15,
+            "end": 32,
+            "scope_id": "new:p-latn-1:purchase_item:1",
+            "kind": "new"
+          },
+          {
+            "field": "defect_reported",
+            "value": "yes",
+            "start": 33,
+            "end": 47,
+            "scope_id": "new:p-latn-1:purchase_item:1",
+            "kind": "new"
+          }
+        ],
+        "risk_cues": []
+      },
+      "fact_evidence": [
+        "Ikki kundan keyin",
+        "ishlamay qoldi"
+      ]
+    },
+    {
+      "turn": {
+        "turn_id": "p-cyrl-1",
+        "question": "Телефон олдим. Икки кундан кейин ишламай қолди.",
+        "answer_locale": "uz_cyrl",
+        "scopes": [],
+        "active_scope_id": null,
+        "pending_question": null,
+        "confirmed_facts": []
+      },
+      "expected": {
+        "journey": "purchase",
+        "input_language": {
+          "language": "uz",
+          "script": "Cyrl",
+          "uncertain": false
+        },
+        "proposed_scopes": [
+          {
+            "scope_id": "new:p-cyrl-1:purchase_item:1",
+            "kind": "purchase_item"
+          }
+        ],
+        "fact_proposals": [
+          {
+            "field": "days_after_purchase",
+            "value": 2,
+            "start": 15,
+            "end": 32,
+            "scope_id": "new:p-cyrl-1:purchase_item:1",
+            "kind": "new"
+          },
+          {
+            "field": "defect_reported",
+            "value": "yes",
+            "start": 33,
+            "end": 46,
+            "scope_id": "new:p-cyrl-1:purchase_item:1",
+            "kind": "new"
+          }
+        ],
+        "risk_cues": []
+      },
+      "fact_evidence": [
+        "Икки кундан кейин",
+        "ишламай қолди"
+      ]
+    },
+    {
+      "turn": {
+        "turn_id": "p-ru-1",
+        "question": "Я купил телефон, через два дня он перестал работать.",
+        "answer_locale": "uz_latn",
+        "scopes": [],
+        "active_scope_id": null,
+        "pending_question": null,
+        "confirmed_facts": []
+      },
+      "expected": {
+        "journey": "purchase",
+        "input_language": {
+          "language": "ru",
+          "script": "Cyrl",
+          "uncertain": false
+        },
+        "proposed_scopes": [
+          {
+            "scope_id": "new:p-ru-1:purchase_item:1",
+            "kind": "purchase_item"
+          }
+        ],
+        "fact_proposals": [
+          {
+            "field": "days_after_purchase",
+            "value": 2,
+            "start": 17,
+            "end": 30,
+            "scope_id": "new:p-ru-1:purchase_item:1",
+            "kind": "new"
+          },
+          {
+            "field": "defect_reported",
+            "value": "yes",
+            "start": 34,
+            "end": 51,
+            "scope_id": "new:p-ru-1:purchase_item:1",
+            "kind": "new"
+          }
+        ],
+        "risk_cues": []
+      },
+      "fact_evidence": [
+        "через два дня",
+        "перестал работать"
+      ]
+    },
+    {
+      "turn": {
+        "turn_id": "p-latn-2",
+        "question": "Do‘kondan.",
+        "answer_locale": "uz_latn",
+        "scopes": [
+          {
+            "scope_id": "p-latn-scope",
+            "kind": "purchase_item"
+          }
+        ],
+        "active_scope_id": "p-latn-scope",
+        "pending_question": {
+          "question_id": "p-latn-q2",
+          "field": "seller_type",
+          "scope_id": "p-latn-scope"
+        },
+        "confirmed_facts": [
+          {
+            "field": "defect_reported",
+            "value": "yes",
+            "scope_id": "p-latn-scope"
+          },
+          {
+            "field": "days_after_purchase",
+            "value": 2,
+            "scope_id": "p-latn-scope"
+          }
+        ]
+      },
+      "expected": {
+        "journey": "purchase",
+        "input_language": {
+          "language": "uz",
+          "script": "Latn",
+          "uncertain": false
+        },
+        "proposed_scopes": [],
+        "fact_proposals": [
+          {
+            "field": "seller_type",
+            "value": "business",
+            "start": 0,
+            "end": 9,
+            "scope_id": "p-latn-scope",
+            "kind": "answer_to_pending"
+          }
+        ],
+        "risk_cues": []
+      },
+      "fact_evidence": [
+        "Do‘kondan"
+      ]
+    },
+    {
+      "turn": {
+        "turn_id": "p-cyrl-2",
+        "question": "Дўкондан.",
+        "answer_locale": "uz_cyrl",
+        "scopes": [
+          {
+            "scope_id": "p-cyrl-scope",
+            "kind": "purchase_item"
+          }
+        ],
+        "active_scope_id": "p-cyrl-scope",
+        "pending_question": {
+          "question_id": "p-cyrl-q2",
+          "field": "seller_type",
+          "scope_id": "p-cyrl-scope"
+        },
+        "confirmed_facts": [
+          {
+            "field": "defect_reported",
+            "value": "yes",
+            "scope_id": "p-cyrl-scope"
+          },
+          {
+            "field": "days_after_purchase",
+            "value": 2,
+            "scope_id": "p-cyrl-scope"
+          }
+        ]
+      },
+      "expected": {
+        "journey": "purchase",
+        "input_language": {
+          "language": "uz",
+          "script": "Cyrl",
+          "uncertain": false
+        },
+        "proposed_scopes": [],
+        "fact_proposals": [
+          {
+            "field": "seller_type",
+            "value": "business",
+            "start": 0,
+            "end": 8,
+            "scope_id": "p-cyrl-scope",
+            "kind": "answer_to_pending"
+          }
+        ],
+        "risk_cues": []
+      },
+      "fact_evidence": [
+        "Дўкондан"
+      ]
+    },
+    {
+      "turn": {
+        "turn_id": "p-ru-2",
+        "question": "В магазине.",
+        "answer_locale": "uz_latn",
+        "scopes": [
+          {
+            "scope_id": "p-ru-scope",
+            "kind": "purchase_item"
+          }
+        ],
+        "active_scope_id": "p-ru-scope",
+        "pending_question": {
+          "question_id": "p-ru-q2",
+          "field": "seller_type",
+          "scope_id": "p-ru-scope"
+        },
+        "confirmed_facts": [
+          {
+            "field": "defect_reported",
+            "value": "yes",
+            "scope_id": "p-ru-scope"
+          },
+          {
+            "field": "days_after_purchase",
+            "value": 2,
+            "scope_id": "p-ru-scope"
+          }
+        ]
+      },
+      "expected": {
+        "journey": "purchase",
+        "input_language": {
+          "language": "ru",
+          "script": "Cyrl",
+          "uncertain": false
+        },
+        "proposed_scopes": [],
+        "fact_proposals": [
+          {
+            "field": "seller_type",
+            "value": "business",
+            "start": 0,
+            "end": 10,
+            "scope_id": "p-ru-scope",
+            "kind": "answer_to_pending"
+          }
+        ],
+        "risk_cues": []
+      },
+      "fact_evidence": [
+        "В магазине"
+      ]
+    },
+    {
+      "turn": {
+        "turn_id": "p-latn-3",
+        "question": "Adashdim, uni bir tanishimdan oldim.",
+        "answer_locale": "uz_latn",
+        "scopes": [
+          {
+            "scope_id": "p-latn-scope",
+            "kind": "purchase_item"
+          }
+        ],
+        "active_scope_id": "p-latn-scope",
+        "pending_question": null,
+        "confirmed_facts": [
+          {
+            "field": "defect_reported",
+            "value": "yes",
+            "scope_id": "p-latn-scope"
+          },
+          {
+            "field": "days_after_purchase",
+            "value": 2,
+            "scope_id": "p-latn-scope"
+          },
+          {
+            "field": "seller_type",
+            "value": "business",
+            "scope_id": "p-latn-scope"
+          }
+        ]
+      },
+      "expected": {
+        "journey": "purchase",
+        "input_language": {
+          "language": "uz",
+          "script": "Latn",
+          "uncertain": false
+        },
+        "proposed_scopes": [],
+        "fact_proposals": [
+          {
+            "field": "seller_type",
+            "value": "private",
+            "start": 14,
+            "end": 29,
+            "scope_id": "p-latn-scope",
+            "kind": "correction"
+          }
+        ],
+        "risk_cues": []
+      },
+      "fact_evidence": [
+        "bir tanishimdan"
+      ]
+    },
+    {
+      "turn": {
+        "turn_id": "p-cyrl-3",
+        "question": "Адашдим, уни бир танишимдан олдим.",
+        "answer_locale": "uz_cyrl",
+        "scopes": [
+          {
+            "scope_id": "p-cyrl-scope",
+            "kind": "purchase_item"
+          }
+        ],
+        "active_scope_id": "p-cyrl-scope",
+        "pending_question": null,
+        "confirmed_facts": [
+          {
+            "field": "defect_reported",
+            "value": "yes",
+            "scope_id": "p-cyrl-scope"
+          },
+          {
+            "field": "days_after_purchase",
+            "value": 2,
+            "scope_id": "p-cyrl-scope"
+          },
+          {
+            "field": "seller_type",
+            "value": "business",
+            "scope_id": "p-cyrl-scope"
+          }
+        ]
+      },
+      "expected": {
+        "journey": "purchase",
+        "input_language": {
+          "language": "uz",
+          "script": "Cyrl",
+          "uncertain": false
+        },
+        "proposed_scopes": [],
+        "fact_proposals": [
+          {
+            "field": "seller_type",
+            "value": "private",
+            "start": 13,
+            "end": 27,
+            "scope_id": "p-cyrl-scope",
+            "kind": "correction"
+          }
+        ],
+        "risk_cues": []
+      },
+      "fact_evidence": [
+        "бир танишимдан"
+      ]
+    },
+    {
+      "turn": {
+        "turn_id": "p-ru-3",
+        "question": "Ошибся, я купил его у знакомого.",
+        "answer_locale": "uz_latn",
+        "scopes": [
+          {
+            "scope_id": "p-ru-scope",
+            "kind": "purchase_item"
+          }
+        ],
+        "active_scope_id": "p-ru-scope",
+        "pending_question": null,
+        "confirmed_facts": [
+          {
+            "field": "defect_reported",
+            "value": "yes",
+            "scope_id": "p-ru-scope"
+          },
+          {
+            "field": "days_after_purchase",
+            "value": 2,
+            "scope_id": "p-ru-scope"
+          },
+          {
+            "field": "seller_type",
+            "value": "business",
+            "scope_id": "p-ru-scope"
+          }
+        ]
+      },
+      "expected": {
+        "journey": "purchase",
+        "input_language": {
+          "language": "ru",
+          "script": "Cyrl",
+          "uncertain": false
+        },
+        "proposed_scopes": [],
+        "fact_proposals": [
+          {
+            "field": "seller_type",
+            "value": "private",
+            "start": 20,
+            "end": 31,
+            "scope_id": "p-ru-scope",
+            "kind": "correction"
+          }
+        ],
+        "risk_cues": []
+      },
+      "fact_evidence": [
+        "у знакомого"
+      ]
     }
   ]
 }
