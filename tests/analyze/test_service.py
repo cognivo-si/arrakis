@@ -114,7 +114,11 @@ def test_analyze_scopes_only_for_a_detected_journey(packaged: bool) -> None:
     assert [hit["provision_version_id"] for hit in fallback["candidates"]] == [purchase]
 
 
-def test_analyze_reports_unavailable_release_for_missing_act() -> None:
-    index = Bm25Index({"lexuz:-4704:uz_latn:0:13": "telefon"}, corpus_manifest_sha256=MANIFEST)
-    with pytest.raises(ValueError, match="RELEASE_UNAVAILABLE.*wages"):
-        analyze(index, REQUEST | {"question": "Ish haqi"})
+def test_analyze_keeps_detected_journey_when_act_is_absent() -> None:
+    index = Bm25Index({"lexuz:-4704:uz_latn:0:13": "ish haqi"}, corpus_manifest_sha256=MANIFEST)
+
+    result = analyze(index, REQUEST | {"question": "Ish haqi"})
+
+    assert result["release_id"] == REQUEST["release_id"]
+    assert result["journey"] == "wages"
+    assert result["candidates"] == []

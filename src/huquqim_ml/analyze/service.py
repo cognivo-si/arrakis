@@ -77,8 +77,8 @@ def analyze(
             hits = index.search(
                 question, top_k, round_scores=False, checkpoint=checkpoint, journey=journey
             )
-    except JourneyScopeUnavailable as error:
-        raise ReleaseUnavailable(f"RELEASE_UNAVAILABLE: {error}") from error
+    except JourneyScopeUnavailable:
+        hits = []
     return {
         "request_id": request["request_id"],
         "release_id": request["release_id"],

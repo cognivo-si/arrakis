@@ -173,6 +173,21 @@ def test_analyze_returns_no_candidates_from_an_empty_release(
     assert body["candidates"] == []
 
 
+def test_analyze_returns_empty_candidates_when_detected_act_is_absent(
+    index: ReleaseIndex, request_fixture: dict[str, Any]
+) -> None:
+    app = serve.create_app(index, TOKEN)
+    payload = request_fixture | {"question": "Ish haqim qachon beriladi?"}
+
+    status, body = asyncio.run(exchange(app, json.dumps(payload).encode()))
+
+    assert status == 200
+    Draft7Validator(definition("analyze", "AnalyzeResponse")).validate(body)
+    assert body["release_id"] == RELEASE
+    assert body["journey"] == "wages"
+    assert body["candidates"] == []
+
+
 def test_rejects_invalid_requests_without_echoing_question(
     index: ReleaseIndex, request_fixture: dict[str, Any]
 ) -> None:
@@ -192,11 +207,6 @@ def test_rejects_invalid_requests_without_echoing_question(
         assert request_fixture["question"] not in body["error"]["message"]
         code, body = await exchange(
             app, json.dumps(request_fixture | {"release_id": "absent"}).encode()
-        )
-        assert code == 409
-        assert body["error"]["code"] == "RELEASE_UNAVAILABLE"
-        code, body = await exchange(
-            app, json.dumps(request_fixture | {"question": "Ish haqim qachon beriladi?"}).encode()
         )
         assert code == 409
         assert body["error"]["code"] == "RELEASE_UNAVAILABLE"
