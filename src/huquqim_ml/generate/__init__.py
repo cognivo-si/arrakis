@@ -7,7 +7,12 @@ from huquqim_ml.generate.client import (
     Completer,
     Completion,
 )
-from huquqim_ml.generate.prompt import PROMPT_VERSION, build_messages, reply_schema
+from huquqim_ml.generate.prompt import (
+    INTERVIEW_PROMPT_VERSION,
+    PROMPT_VERSION,
+    build_messages,
+    reply_schema,
+)
 from huquqim_ml.generate.request import (
     MAX_PASSAGES,
     GenerateRequest,
@@ -22,6 +27,7 @@ from huquqim_ml.generate.verify import Verification, VerifiedClaim, verify_respo
 __all__ = [
     "DEFAULT_SERVER",
     "SERVER_PRESETS",
+    "INTERVIEW_PROMPT_VERSION",
     "MAX_PASSAGES",
     "PROMPT_VERSION",
     "ChatClient",

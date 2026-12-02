@@ -646,6 +646,51 @@ size. Compare with the BM25 baseline measured on the Mac: **4/9/15** of 39 at ra
 domain and per input locale; the Russian questions are the clearest test of
 dense retrieval, because BM25 cannot match Russian words to Uzbek law text.
 
+### Interview dialogues: can the model ask verifiable questions?
+
+`evaluate-dialogues` plays the 12 scripted dialogues in
+`experiments/questions/dialogues-v1.jsonl` against a running chat model in interview
+mode (prompt `generate-v3`). Every turn searches again with the answers so far, asks
+the model, and verifies the reply; a verified follow-up is answered by a simulated
+person from the dialogue's hidden facts, or with "unknown". It needs the broad corpus.
+
+Start the model server yourself first (LM Studio on the Mac, or the lab's server) and
+check it answers on its `/v1/models` endpoint. Then, on the Mac for an early signal:
+
+```bash
+uv run python -m huquqim_ml.cli evaluate-dialogues \
+  "$BROAD" experiments/questions/dialogues-v1.jsonl "runs/dialogues-$(date +%Y%m%d-%H%M)" \
+  --base-url http://localhost:1234/v1 --model qwen/qwen3.5-9b --server lmstudio \
+  --max-questions 3 --top-k 8
+```
+
+On the lab PC (PowerShell), with the model served on an OpenAI-compatible endpoint:
+
+```powershell
+& $Python -m huquqim_ml.cli evaluate-dialogues $Broad experiments\questions\dialogues-v1.jsonl "$Run\dialogues-bm25" `
+  --base-url http://localhost:8000/v1 --model $ModelName --server vllm `
+  --max-questions 3 --top-k 8 --hardware "lab GPU"
+```
+
+Add `--retriever hybrid --vectors $BroadVectors --dense-model-dir $ModelDir --dense-device cuda`
+for a second run with dense retrieval. Run one heavy GPU job at a time.
+
+Read `report.json` → `summary`:
+
+| Field | Gate |
+|---|---|
+| `follow_ups.verified_rate` | ≥ 0.90: questions whose condition quote passed |
+| `follow_ups.repeat_rate` | ≤ 0.05: questions about a condition already asked |
+| `follow_ups.dropped` | why questions failed (`quote_not_found`, `apostrophe_mismatch`, …) |
+| `claim_quote_pass_rate` | should not fall below the single-turn Generate run |
+| `retrieval.covered_first_turn` / `covered_last_turn` | whether answers helped search |
+| `turn_seconds.p95` | ≤ 10 s per turn on the lab GPU |
+
+`gate.passed` combines the first two. The dialogues are unreviewed drafts, so a pass
+is a go-ahead for the Go team to build the screens, not a promotion result.
+`turns.jsonl` holds every turn, including each question, its condition passage and
+the simulated answer; read a few by hand before trusting the numbers.
+
 ### Copy results and clean up
 
 Copy the timestamped run directory to the USB. Confirm the USB copy contains
