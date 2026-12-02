@@ -189,13 +189,28 @@ def test_evaluate_scores_probe_and_dev_questions() -> None:
             "id": "c2",
             "question": "q",
             "benchmark": {
-                "family_id": "wages",
+                "family_id": "purchase",
                 "input_locale": "uz_latn",
-                "journey": "wages",
+                "journey": "purchase",
                 "split": "dev",
             },
             "locale": "uz_latn",
-            "domain": "wages",
+            "domain": "purchase",
+            "expected_outcome": "limited",
+            "reviewed_by": None,
+            "evidence_groups": [["a:1"]],
+        },
+        {
+            "id": "c3",
+            "question": "q",
+            "benchmark": {
+                "family_id": "purchase",
+                "input_locale": "uz_latn",
+                "journey": "purchase",
+                "split": "dev",
+            },
+            "locale": "uz_latn",
+            "domain": "purchase",
             "expected_outcome": "limited",
             "reviewed_by": None,
             "evidence_groups": [],
@@ -213,8 +228,22 @@ def test_evaluate_scores_probe_and_dev_questions() -> None:
     }
     assert result["dev_cases"][0]["evidence_group_ranks"] == [2]
     assert result["dev_summary"] == {
-        "answerable": 1,
-        "all_evidence_top1": 0,
-        "all_evidence_top5": 1,
-        "all_evidence_top20": 1,
+        "answerable": 2,
+        "all_evidence_top1": 1,
+        "all_evidence_top5": 2,
+        "all_evidence_top20": 2,
+    }
+    assert result["dev_summary_by_journey"] == {
+        "wages": {
+            "answerable": 1,
+            "all_evidence_top1": 0,
+            "all_evidence_top5": 1,
+            "all_evidence_top20": 1,
+        },
+        "purchase": {
+            "answerable": 1,
+            "all_evidence_top1": 1,
+            "all_evidence_top5": 1,
+            "all_evidence_top20": 1,
+        },
     }

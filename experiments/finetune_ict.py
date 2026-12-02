@@ -329,6 +329,9 @@ def evaluate(
         }
         for case, ranked in zip(cases, dev_ranked, strict=True)
     ]
+    by_journey: dict[str, list[dict[str, Any]]] = {}
+    for case, result in zip(cases, dev, strict=True):
+        by_journey.setdefault(case["benchmark"]["journey"], []).append(result)
     return {
         "probe": {
             "queries": len(probe),
@@ -338,6 +341,9 @@ def evaluate(
             "mrr@20": round(sum(1 / rank for rank in found) / len(probe), 4) if probe else None,
         },
         "dev_summary": dev_summary(dev),
+        "dev_summary_by_journey": {
+            journey: dev_summary(results) for journey, results in by_journey.items()
+        },
         "dev_cases": dev,
     }
 
