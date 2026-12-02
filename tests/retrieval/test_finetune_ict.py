@@ -43,7 +43,7 @@ def test_legislation_rows_explain_every_dropped_row() -> None:
         _row(8, None),
     ]
 
-    kept, counts = legislation_rows(rows, [_PROBE], [_sentences("taʼlim")])
+    kept, counts = legislation_rows(rows, [_PROBE], [_sentences("taʼlim")], 5, 0)
 
     assert [row["provision_version_id"] for row in kept] == ["hub:uz_latn:-1:1"]
     assert counts == {
@@ -61,9 +61,22 @@ def test_legislation_rows_drop_cyrillic_copies_of_probe_articles() -> None:
         "Иш ҳақи ҳар ойда камида бир марта тўланади ва ходимга ўз вақтида берилади. "
         "Иш берувчи тўлов кунини меҳнат шартномасида белгилаши шарт."
     )
-    kept, counts = legislation_rows([_row(1, cyrillic, lang="uz_cyrl")], [_PROBE], [])
+    kept, counts = legislation_rows([_row(1, cyrillic, lang="uz_cyrl")], [_PROBE], [], 5, 0)
     assert kept == []
     assert counts["overlaps_probe_or_evidence"] == 1
+
+
+def test_legislation_rows_keep_a_bounded_reproducible_sample() -> None:
+    rows = [_row(seq, _sentences(f"mavzu{seq}")) for seq in range(50)]
+
+    kept, counts = legislation_rows(rows, [], [], 7, 3)
+    again, _ = legislation_rows(rows, [], [], 7, 3)
+
+    assert counts["kept"] == 50
+    assert len(kept) == 7
+    assert kept == again
+    assert len({row["provision_version_id"] for row in kept}) == 7
+    assert any(int(row["provision_version_id"].rsplit(":", 1)[1]) >= 7 for row in kept)
 
 
 def test_legislation_shards_select_requested_splits(tmp_path: Path) -> None:

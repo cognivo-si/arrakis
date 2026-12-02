@@ -102,20 +102,30 @@ def shingles(text: str) -> set[int]:
     }
 
 
+def _fingerprint(text: str) -> bytes:
+    return hashlib.blake2b(search_copy(text).encode(), digest_size=16).digest()
+
+
 def legislation_rows(
-    rows: Iterable[Mapping[str, Any]], protected: Iterable[str], known: Iterable[str]
+    rows: Iterable[Mapping[str, Any]],
+    protected: Iterable[str],
+    known: Iterable[str],
+    limit: int,
+    seed: int,
 ) -> tuple[list[dict[str, str]], dict[str, int]]:
-    """Keep in-force, unseen, distinct Hub rows that can yield an ICT pair.
+    """Sample up to ``limit`` in-force, unseen, distinct Hub rows that yield an ICT pair.
 
     ``protected`` holds probe and evidence texts; ``known`` holds texts already in
-    the training set. Counts explain every dropped row.
+    the training set. Counts explain every dropped row. Memory stays bounded: texts
+    are deduplicated by 16-byte fingerprints and only the sample is kept (reservoir).
     """
     guard: set[int] = set()
     for text in protected:
         guard |= shingles(text)
-    seen = {search_copy(text) for text in known}
+    seen = {_fingerprint(text) for text in known}
+    rng = random.Random(seed)
     counts: Counter[str] = Counter()
-    kept = []
+    kept: list[dict[str, str]] = []
     for row in rows:
         counts["rows"] += 1
         text = row["text"] or ""
@@ -123,21 +133,23 @@ def legislation_rows(
             counts["not_in_force_or_not_provision"] += 1
         elif len(sentences(text)) < 2:
             counts["fewer_than_two_sentences"] += 1
-        elif (key := search_copy(text)) in seen:
+        elif (key := _fingerprint(text)) in seen:
             counts["duplicate_text"] += 1
         elif not guard.isdisjoint(shingles(text)):
             seen.add(key)
             counts["overlaps_probe_or_evidence"] += 1
         else:
             seen.add(key)
-            kept.append(
-                {
-                    "provision_version_id": f"hub:{row['lang']}:{row['lex_uz_doc']}:{row['seq']}",
-                    "source_text": text,
-                }
-            )
-    counts["kept"] = len(kept)
-    return kept, dict(counts)
+            counts["kept"] += 1
+            item = {
+                "provision_version_id": f"hub:{row['lang']}:{row['lex_uz_doc']}:{row['seq']}",
+                "source_text": text,
+            }
+            if len(kept) < limit:
+                kept.append(item)
+            elif (slot := rng.randrange(counts["kept"])) < limit:
+                kept[slot] = item
+    return kept, {**counts, "kept": counts["kept"]}
 
 
 def legislation_shards(directory: Path, splits: list[str]) -> list[Path]:
@@ -151,7 +163,9 @@ def _read_shards(files: list[Path]) -> Iterator[dict[str, Any]]:
     parquet = import_module("pyarrow.parquet")
     for path in files:
         _log(f"reading {path.name}")
-        yield from parquet.read_table(path, columns=_LEGISLATION_COLUMNS).to_pylist()
+        shard = parquet.ParquetFile(path)
+        for batch in shard.iter_batches(batch_size=4096, columns=_LEGISLATION_COLUMNS):
+            yield from batch.to_pylist()
 
 
 class _Encoder:
@@ -415,10 +429,13 @@ def main() -> None:
             row["source_text"] for row in provisions if row["provision_version_id"] in excluded
         ]
         protected += [row["source_text"] for row in holdout_rows]
-        extra, counts = legislation_rows(
-            _read_shards(files), protected, (row["source_text"] for row in train_rows)
+        sample, counts = legislation_rows(
+            _read_shards(files),
+            protected,
+            (row["source_text"] for row in train_rows),
+            args.legislation_limit,
+            args.seed + 2,
         )
-        sample = random.Random(args.seed + 2).sample(extra, min(args.legislation_limit, len(extra)))
         train_rows = train_rows + sample
         data["legislation"] = {
             "dataset": LEGISLATION_DATASET,
