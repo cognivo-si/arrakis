@@ -13,11 +13,14 @@ from fastapi import FastAPI
 from jsonschema import Draft7Validator
 
 from huquqim_ml import serve
+from huquqim_ml.cli import main
 from huquqim_ml.common.io import json_line, sha256_hex
 from huquqim_ml.contracts import definition
 from huquqim_ml.retrieval import Bm25Index
 from huquqim_ml.retrieval.bm25 import Hit
+from huquqim_ml.retrieval.dense import BGE_SPEC
 from huquqim_ml.retrieval.release import ReleaseIndex, build_indexes, load_index
+from tests.retrieval.test_dense import PURCHASE, FakeEncoder
 
 FIXTURES = Path(__file__).parents[1] / "fixtures"
 RELEASE = "fixture-2026-01"
@@ -25,7 +28,7 @@ TOKEN = "fixture-service-token"
 
 
 @pytest.fixture
-def index_directory(tmp_path: Path) -> Path:
+def evidence_release(tmp_path: Path) -> Path:
     release = tmp_path / "release"
     shutil.copytree(FIXTURES / "release", release)
     related = release / "related_corpus.jsonl"
@@ -46,8 +49,13 @@ def index_directory(tmp_path: Path) -> Path:
     entry = next(item for item in manifest["files"] if item["path"] == related.name)
     entry.update(rows=2, sha256=sha256_hex(related.read_bytes()))
     manifest_path.write_bytes(json_line(manifest))
+    return release
+
+
+@pytest.fixture
+def index_directory(tmp_path: Path, evidence_release: Path) -> Path:
     directory = tmp_path / "index"
-    build_indexes(release, directory)
+    build_indexes(evidence_release, directory)
     return directory
 
 
@@ -171,6 +179,41 @@ def test_analyze_returns_no_candidates_from_an_empty_release(
     Draft7Validator(definition("analyze", "AnalyzeResponse")).validate(body)
     assert body["journey"] == "purchase"
     assert body["candidates"] == []
+
+
+@pytest.mark.parametrize("mode", ["dense", "hybrid"])
+def test_analyze_serves_dense_modes_on_the_same_contract(
+    mode: str,
+    tmp_path: Path,
+    evidence_release: Path,
+    request_fixture: dict[str, Any],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    fake = FakeEncoder()
+    monkeypatch.setattr("huquqim_ml.cli.BgeEncoder", lambda *args: fake)
+    monkeypatch.setattr("huquqim_ml.retrieval.release.BgeEncoder", lambda *args: fake)
+    model = tmp_path / "model"
+    output = tmp_path / "index"
+    main(["build-index", str(evidence_release), str(output), "--dense", str(model)])
+    monkeypatch.setenv("HUQUQIM_INDEX_DIR", str(output))
+    monkeypatch.setenv("HUQUQIM_RELEASE_ID", RELEASE)
+    monkeypatch.setenv("HUQUQIM_SERVICE_TOKEN", TOKEN)
+    monkeypatch.setenv("HUQUQIM_RETRIEVER", mode)
+    monkeypatch.setenv("HUQUQIM_DENSE_MODEL_DIR", str(model))
+    app = serve.create_app_from_env()
+
+    status, body = asyncio.run(exchange(app, json.dumps(request_fixture).encode()))
+
+    assert status == 200
+    Draft7Validator(definition("analyze", "AnalyzeResponse")).validate(body)
+    assert body["journey"] == "purchase"
+    assert body["retrieval_revision"].startswith(mode + "-")
+    assert BGE_SPEC.revision in body["retrieval_revision"]
+    assert [hit["provision_version_id"] for hit in body["candidates"]] == [PURCHASE]
+    wages = request_fixture | {"question": "Ish haqim qachon beriladi?"}
+    status, empty = asyncio.run(exchange(app, json.dumps(wages).encode()))
+    assert status == 200
+    assert empty["candidates"] == []
 
 
 def test_analyze_returns_empty_candidates_when_detected_act_is_absent(

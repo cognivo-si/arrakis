@@ -277,6 +277,11 @@ def create_app_from_env() -> FastAPI:
         release_id,
         "related",
         expected_manifest_sha256=os.environ.get("HUQUQIM_INDEX_MANIFEST_SHA256"),
+        retriever=os.environ.get("HUQUQIM_RETRIEVER", "bm25"),
+        model_dir=Path(model_dir)
+        if (model_dir := os.environ.get("HUQUQIM_DENSE_MODEL_DIR"))
+        else None,
+        dense_device=os.environ.get("HUQUQIM_DENSE_DEVICE", "cpu"),
     )
     base_url = os.environ.get("HUQUQIM_MODEL_BASE_URL")
     if base_url is None:

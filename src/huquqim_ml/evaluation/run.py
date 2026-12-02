@@ -11,7 +11,14 @@ from huquqim_ml.evaluation.analysis import AnalysisResult
 from huquqim_ml.evaluation.cases import BenchmarkLabel, EvalCase, evidence_groups
 from huquqim_ml.generate import Completer, build_request, generate, read_provisions
 from huquqim_ml.retrieval import DEFAULT_ANALYZER, DEFAULT_TOP_K, Bm25Index
-from huquqim_ml.retrieval.scopes import supported_journey
+from huquqim_ml.retrieval.dense import (
+    RETRIEVERS,
+    BgeEncoder,
+    DenseIndex,
+    load_corpus_vectors,
+    search_ranked,
+)
+from huquqim_ml.retrieval.scopes import JourneyScopeUnavailable, supported_journey
 
 JOURNEY_COVERAGE_AT = (1, 5, 20)
 COVERAGE_AT = (1, 3, 5, 8)
@@ -49,6 +56,7 @@ class CaseResult:
     answer_locale: str | None = None
     predicted_journey: str | None = None
     applied_journey: str | None = None
+    retrieval_seconds: float | None = None
 
 
 @dataclass(frozen=True)
@@ -58,6 +66,7 @@ class EvaluationRun:
     warmup_seconds: float | None = None
     journey_scope: str = "none"
     coverage_depth: int | None = None
+    vector_manifest_sha256: str | None = None
 
 
 def evaluate(
@@ -69,6 +78,10 @@ def evaluate(
     completer: Completer | None = None,
     expected_corpus_manifest_sha256: str | None = None,
     journey_scope: str = "none",
+    retriever: str = "bm25",
+    vectors: Path | None = None,
+    model_dir: Path | None = None,
+    dense_device: str = "cpu",
 ) -> EvaluationRun:
     """Score every case against the corpus.
 
@@ -79,6 +92,10 @@ def evaluate(
     """
     if journey_scope not in JOURNEY_SCOPE_MODES:
         raise ValueError(f"unsupported journey scope: {journey_scope!r}")
+    if retriever not in RETRIEVERS:
+        raise ValueError(f"unsupported retriever: {retriever}")
+    if retriever != "bm25" and (vectors is None or model_dir is None):
+        raise ValueError(f"{retriever} retrieval requires --vectors and --dense-model-dir")
     if top_k < 1:
         raise ValueError("top_k must be at least 1")
     if journey_scope == "oracle":
@@ -101,6 +118,12 @@ def evaluate(
     )
     if unknown:
         raise ValueError(f"labels name provisions that are not in the corpus: {unknown}")
+    dense = None
+    vector_manifest_sha256 = None
+    if retriever != "bm25" and vectors is not None and model_dir is not None:
+        passages, vector_manifest_sha256 = load_corpus_vectors(corpus, vectors, provisions)
+        locators = {pid: row["article_locator"] for pid, row in provisions.items()}
+        dense = DenseIndex(passages, locators, BgeEncoder(model_dir, dense_device))
     warmup_seconds = None if completer is None else _warm_up(completer)
 
     results = []
@@ -118,9 +141,23 @@ def evaluate(
             applied = predicted_route
         elif journey_scope == "oracle" and benchmark_label is not None:
             applied = supported_journey(benchmark_label["journey"])
-        ranked = index.search(
-            case["question"], coverage_depth, input_locale=input_locale, journey=applied
-        )
+        started = time.perf_counter()
+        try:
+            ranked = search_ranked(
+                index,
+                dense,
+                retriever,
+                case["question"],
+                coverage_depth,
+                input_locale=input_locale,
+                journey=applied,
+                round_scores=True,
+            )
+        except JourneyScopeUnavailable:
+            if journey_scope != "predicted":
+                raise
+            ranked = []
+        retrieval_seconds = time.perf_counter() - started
         hits = ranked[:top_k]
         retrieved = [hit.provision_version_id for hit in hits]
         ranked_ids = [hit.provision_version_id for hit in ranked]
@@ -150,6 +187,7 @@ def evaluate(
             answer_locale=case["locale"] if benchmark_label is not None else None,
             predicted_journey=predicted,
             applied_journey=applied,
+            retrieval_seconds=retrieval_seconds,
         )
         if completer is None:
             results.append(base)
@@ -193,6 +231,7 @@ def evaluate(
         warmup_seconds,
         journey_scope=journey_scope,
         coverage_depth=coverage_depth,
+        vector_manifest_sha256=vector_manifest_sha256,
     )
 
 

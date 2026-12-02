@@ -40,6 +40,14 @@ from huquqim_ml.generate import (
 )
 from huquqim_ml.retrieval import ANALYZERS, DEFAULT_ANALYZER, DEFAULT_TOP_K, Bm25Index
 from huquqim_ml.retrieval.bm25 import BM25_VERSION, runtime_retrieval_revision
+from huquqim_ml.retrieval.dense import (
+    BGE_MODEL,
+    BGE_SPEC,
+    RETRIEVERS,
+    BgeEncoder,
+    build_corpus_vectors,
+    retrieval_revision,
+)
 from huquqim_ml.retrieval.release import build_indexes, load_index
 
 
@@ -73,6 +81,14 @@ def main(argv: list[str] | None = None) -> None:
     build.add_argument("release", type=Path)
     build.add_argument("output", type=Path)
     build.add_argument("--analyzer", choices=ANALYZERS, default=DEFAULT_ANALYZER)
+    build.add_argument("--dense", type=Path, metavar="MODEL_DIR")
+    build.add_argument("--dense-device", default="cpu")
+
+    vectors = commands.add_parser("build-vectors", help="build BGE-M3 vectors for a corpus")
+    vectors.add_argument("corpus", type=Path)
+    vectors.add_argument("output", type=Path)
+    vectors.add_argument("--dense", type=Path, metavar="MODEL_DIR", required=True)
+    vectors.add_argument("--dense-device", default="cpu")
 
     lookup = commands.add_parser("search-index", help="query a packaged release index")
     lookup.add_argument("directory", type=Path)
@@ -107,6 +123,12 @@ def main(argv: list[str] | None = None) -> None:
     evaluation.add_argument("--top-k", type=int, default=DEFAULT_TOP_K)
     evaluation.add_argument("--analyzer", choices=ANALYZERS, default=DEFAULT_ANALYZER)
     evaluation.add_argument("--retrieval-only", action="store_true", help="skip the model")
+    evaluation.add_argument("--retriever", choices=RETRIEVERS, default="bm25")
+    evaluation.add_argument(
+        "--vectors", type=Path, help="corpus vector directory from build-vectors"
+    )
+    evaluation.add_argument("--dense-model-dir", type=Path)
+    evaluation.add_argument("--dense-device", default="cpu")
     evaluation.add_argument(
         "--journey-scope",
         choices=JOURNEY_SCOPE_MODES,
@@ -137,7 +159,12 @@ def main(argv: list[str] | None = None) -> None:
         elif args.command == "verify":
             result = verify_corpus(args.corpus)
         elif args.command == "build-index":
-            result = build_indexes(args.release, args.output, args.analyzer)
+            encoder = BgeEncoder(args.dense, args.dense_device) if args.dense is not None else None
+            result = build_indexes(args.release, args.output, args.analyzer, dense_encoder=encoder)
+        elif args.command == "build-vectors":
+            result = build_corpus_vectors(
+                args.corpus, args.output, BgeEncoder(args.dense, args.dense_device)
+            )
         elif args.command == "search-index":
             packaged = load_index(
                 args.directory,
@@ -216,6 +243,9 @@ def _evaluate(args: argparse.Namespace) -> dict[str, Any]:
     if args.benchmark is None and any("benchmark" in case for case in cases):
         raise ValueError("benchmark cases require --benchmark and --split")
     pinned_corpus = None
+    revision = retrieval_revision(
+        args.retriever, runtime_retrieval_revision(f"bm25-v{BM25_VERSION}-{args.analyzer}")
+    )
     benchmark_lineage = None
     if args.benchmark is not None:
         pinned_corpus, benchmark_digest = verify_benchmark(args.benchmark, cases, cases_sha256)
@@ -223,9 +253,7 @@ def _evaluate(args: argparse.Namespace) -> dict[str, Any]:
         benchmark_lineage = {
             "manifest_sha256": benchmark_digest,
             "split": args.split,
-            "retrieval_revision": runtime_retrieval_revision(
-                f"bm25-v{BM25_VERSION}-{args.analyzer}"
-            ),
+            "retrieval_revision": revision,
             "evaluator_platform": platform.platform(),
             "serving_hardware": args.hardware,
         }
@@ -242,13 +270,26 @@ def _evaluate(args: argparse.Namespace) -> dict[str, Any]:
         completer=client,
         expected_corpus_manifest_sha256=pinned_corpus,
         journey_scope=args.journey_scope,
+        retriever=args.retriever,
+        vectors=args.vectors,
+        model_dir=args.dense_model_dir,
+        dense_device=args.dense_device,
     )
+    retrieval = {"method": args.retriever, "analyzer": args.analyzer, "top_k": args.top_k}
+    if args.retriever != "bm25":
+        retrieval.update(
+            model=BGE_MODEL,
+            model_revision=BGE_SPEC.revision,
+            retrieval_revision=revision,
+            device=args.dense_device,
+            vector_manifest_sha256=run.vector_manifest_sha256,
+        )
     lineage = {
         "source": source_revision(Path(__file__).resolve().parent),
         "corpus_manifest_sha256": run.corpus_manifest_sha256,
         "cases_file": args.cases.name,
         "cases_sha256": cases_sha256,
-        "retrieval": {"method": "bm25", "analyzer": args.analyzer, "top_k": args.top_k},
+        "retrieval": retrieval,
         "model": None if client is None else client.model,
         "server": None if client is None else client.server,
         "prompt_version": None if client is None else PROMPT_VERSION,
