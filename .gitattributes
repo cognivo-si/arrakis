@@ -1,0 +1,8 @@
+# Keep LF on every checkout, Windows included: frozen fixtures are pinned by SHA-256.
+* text=auto eol=lf
+*.parquet binary
+*.f32 binary
+*.zip binary
+*.pdf binary
+*.docx binary
+*.xlsx binary
