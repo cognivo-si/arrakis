@@ -53,6 +53,13 @@
             "$ref": "#/definitions/Turn"
           },
           "maxItems": 6
+        },
+        "search_context": {
+          "description": "Optional earlier story and interview answers. Added to the search query only; journey, domain and mentions still come from question alone.",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4000,
+          "pattern": "\\S"
         }
       }
     },
