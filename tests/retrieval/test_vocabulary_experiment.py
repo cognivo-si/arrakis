@@ -1,4 +1,5 @@
 import json
+import os
 import struct
 import sys
 from pathlib import Path
@@ -470,3 +471,19 @@ def test_oracle_comparison_reports_evidence_by_journey(
         assert fallback["rankings"][method] == fallback["rankings"][method + "_oracle_journey"]
     assert len(loads) == int(with_dense)
     assert len(fake.calls) == (2 if with_dense else 0)
+
+
+def test_dense_import_disables_hub_safetensors_conversion(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    import importlib
+
+    from experiments import retrieval_dense
+
+    monkeypatch.delenv("DISABLE_SAFETENSORS_CONVERSION", raising=False)
+    importlib.reload(retrieval_dense)
+    assert os.environ["DISABLE_SAFETENSORS_CONVERSION"] == "true"
+
+    monkeypatch.setenv("DISABLE_SAFETENSORS_CONVERSION", "false")
+    importlib.reload(retrieval_dense)
+    assert os.environ["DISABLE_SAFETENSORS_CONVERSION"] == "false"

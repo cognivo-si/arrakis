@@ -137,7 +137,7 @@ test allowlist is complete and, when you packed the offline option, that the USB
 cache loads with the network switched off. It uses the Mac CPU and the E5-small cache.
 
 ```bash
-(cd "$scratch/project" && uv run --locked pytest)
+(cd "$scratch/project" && uv run --locked --extra parquet pytest)
 (cd "$scratch/project" && HF_HUB_CACHE="$bundle/hf-cache" HF_HUB_OFFLINE=1 \
   uv run --locked --with 'sentence-transformers==5.1.2' --with 'transformers==4.57.6' \
   python -m experiments.retrieval_vocabulary "$bundle/core" tests/fixtures/core_benchmark \
@@ -159,6 +159,44 @@ Windows NVIDIA driver and check that `nvidia-smi` works inside the distro.
 [Microsoft WSL instructions](https://learn.microsoft.com/en-us/windows/wsl/install) ·
 [NVIDIA CUDA on WSL](https://docs.nvidia.com/cuda/wsl-user-guide/index.html)
 
+### Get the code from GitHub instead of the USB
+
+The repository is private. If the lab PC has internet, download the code with a
+short-lived token and bring only the `core` corpus and requirements on the USB or as a
+small kit. Create a fine-grained token limited to `cognivo-ai/arrakis` with
+**Contents: Read-only** and a one-day expiry. Never type the token into a command
+line, where PowerShell history keeps it.
+
+Run each step separately. Paste the first line alone, then paste the token with a
+right-click and press Enter. Pasting several lines at once makes `Read-Host` swallow
+the next line instead of the token.
+
+```powershell
+$env:GH_TOKEN = Read-Host 'Paste GitHub token'
+```
+
+```powershell
+$env:GH_TOKEN.Length   # about 93 for a fine-grained token; 0 means nothing was pasted
+```
+
+```powershell
+$Lab = Join-Path $env:TEMP ('huquqim-lab-' + (Get-Date -Format 'yyyyMMdd-HHmmss'))
+New-Item -ItemType Directory -Path $Lab | Out-Null
+curl.exe -fL -H "Authorization: Bearer $env:GH_TOKEN" -o "$Lab\source.zip" `
+    "https://api.github.com/repos/cognivo-ai/arrakis/zipball/main"
+Remove-Item Env:GH_TOKEN
+Expand-Archive "$Lab\source.zip" -DestinationPath "$Lab\source"
+Move-Item (Get-ChildItem "$Lab\source" -Directory | Select-Object -First 1).FullName "$Lab\project"
+```
+
+The archive keeps the repository's LF line endings, so the frozen benchmark digest
+matches. Then follow the native Windows steps below, skipping the `New-Item` and
+`Expand-Archive "$Bundle\project.zip"` lines because `$Lab\project` already exists.
+To fetch one changed file later, use the same token steps with
+`https://api.github.com/repos/cognivo-ai/arrakis/contents/<path>?ref=<branch>` and the
+header `Accept: application/vnd.github.raw`, then compare the file's SHA-256 with the
+value from the Mac.
+
 ### Native Windows PowerShell
 
 Set `$Bundle` to the USB kit. Choose `$Offline = $true` if using the offline packs.
@@ -174,6 +212,7 @@ $env:UV_CACHE_DIR = "$Lab\uv-cache"
 $env:UV_PYTHON_INSTALL_DIR = "$Lab\managed-python"
 $env:HF_HOME = "$Lab\hf"
 $env:HF_HUB_DISABLE_IMPLICIT_TOKEN = '1'
+$env:DISABLE_SAFETENSORS_CONVERSION = 'true'
 $env:PYTHONUTF8 = '1'
 [Console]::OutputEncoding = [Text.UTF8Encoding]::new($false)
 Set-Location "$Lab\project"
@@ -368,6 +407,10 @@ Copy-Item -Recurse "$Run" "$Bundle"
 Set-Location $env:TEMP
 Remove-Item -LiteralPath $Lab -Recurse -Confirm
 ```
+
+If you used tokens, delete them on GitHub (Settings → Developer settings →
+Fine-grained tokens) and Hugging Face (Settings → Access Tokens) before leaving, and
+remove any downloaded kit or ZIP files from the shared PC.
 
 ```bash
 cp -R "$run" "$bundle/"
