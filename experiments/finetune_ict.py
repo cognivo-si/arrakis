@@ -14,6 +14,13 @@ report is written to a new output directory.
 `sunnakh/uzbek-legislation` (the `articles` Parquet shards) to the training set.
 Rows are deduplicated, and any row that shares a 10-token run with a probe or
 evidence article, in either Uzbek script, is dropped so the evaluation stays unseen.
+
+`--exclude-cases FILE` (repeatable) treats the evidence of further case files, such
+as draft question sets, like benchmark evidence: out of training and out of the probe.
+Their dev questions are ranked with the benchmark's; their test questions stay unused.
+`--question-pairs FILE` adds supervised (question, provision) pairs, for example
+generated everyday questions. Pairs that point at excluded or held-out articles are
+dropped and counted.
 """
 
 import argparse
@@ -87,6 +94,55 @@ def split_articles(
     random.Random(seed).shuffle(order)
     cut = max(1, round(len(order) * holdout_fraction))
     return order[cut:], order[:cut]
+
+
+def batch_pairs(
+    rows: list[dict[str, Any]], rng: random.Random, keep_probability: float
+) -> list[tuple[str, str]]:
+    """One training pair per distinct provision: a question pair or an ICT pair.
+
+    Two rows of the same provision in one batch would each be the other's negative.
+    """
+    pairs, seen = [], set()
+    for row in rows:
+        provision = row["provision_version_id"]
+        if provision in seen:
+            continue
+        if "query" in row:
+            pair: tuple[str, str] | None = (row["query"], search_copy(row["source_text"]))
+        else:
+            pair = ict_pair(row["source_text"], rng, keep_probability)
+        if pair:
+            seen.add(provision)
+            pairs.append(pair)
+    return pairs
+
+
+def question_rows(
+    pairs: Iterable[Mapping[str, Any]],
+    provisions: Mapping[str, str],
+    blocked: set[str],
+) -> tuple[list[dict[str, str]], dict[str, int]]:
+    """Attach article text to (question, provision) pairs; drop blocked or unknown ones."""
+    counts: Counter[str] = Counter()
+    rows = []
+    for pair in pairs:
+        counts["pairs"] += 1
+        provision = pair["provision_version_id"]
+        if provision not in provisions:
+            raise ValueError(f"question pair {pair['id']} cites an unknown provision {provision}")
+        if provision in blocked:
+            counts["dropped_evaluation_article"] += 1
+            continue
+        rows.append(
+            {
+                "provision_version_id": provision,
+                "source_text": provisions[provision],
+                "query": pair["question"],
+            }
+        )
+    counts["kept"] = len(rows)
+    return rows, dict(counts)
 
 
 def _sha256(path: Path) -> str:
@@ -247,6 +303,14 @@ def evaluate(
 
     ids, corpus = encoder.corpus(search_rows)
     dev_ranked = encoder.rankings(ids, corpus, [case["question"] for case in cases])
+    dev = [
+        {
+            "id": case["id"],
+            "input_locale": case["benchmark"]["input_locale"],
+            "evidence_group_ranks": [_first_rank(ranked, group) for group in evidence_groups(case)],
+        }
+        for case, ranked in zip(cases, dev_ranked, strict=True)
+    ]
     return {
         "probe": {
             "queries": len(probe),
@@ -255,16 +319,24 @@ def evaluate(
             "recall@20": recall(20),
             "mrr@20": round(sum(1 / rank for rank in found) / len(probe), 4) if probe else None,
         },
-        "dev_cases": [
-            {
-                "id": case["id"],
-                "input_locale": case["benchmark"]["input_locale"],
-                "evidence_group_ranks": [
-                    _first_rank(ranked, group) for group in evidence_groups(case)
-                ],
-            }
-            for case, ranked in zip(cases, dev_ranked, strict=True)
-        ],
+        "dev_summary": dev_summary(dev),
+        "dev_cases": dev,
+    }
+
+
+def dev_summary(results: list[dict[str, Any]]) -> dict[str, Any]:
+    """Count answerable dev questions whose every evidence group is in the top 1, 5 and 20."""
+    answerable = [result["evidence_group_ranks"] for result in results]
+    answerable = [ranks for ranks in answerable if ranks]
+
+    def covered(k: int) -> int:
+        return sum(all(rank is not None and rank <= k for rank in ranks) for ranks in answerable)
+
+    return {
+        "answerable": len(answerable),
+        "all_evidence_top1": covered(1),
+        "all_evidence_top5": covered(5),
+        "all_evidence_top20": covered(20),
     }
 
 
@@ -310,11 +382,7 @@ def train(
         rng.shuffle(order)
         epoch_loss, batches = 0.0, 0
         for start in range(0, steps_per_epoch * args.batch_size, args.batch_size):
-            pairs = [
-                pair
-                for row in order[start : start + args.batch_size]
-                if (pair := ict_pair(row["source_text"], rng, args.keep_probability))
-            ]
+            pairs = batch_pairs(order[start : start + args.batch_size], rng, args.keep_probability)
             if len(pairs) < 2:
                 continue
             queries = [spec.query_prefix + query for query, _ in pairs]
@@ -359,6 +427,19 @@ def main() -> None:
     parser.add_argument("--holdout-fraction", type=float, default=0.1)
     parser.add_argument("--seed", type=int, default=13)
     parser.add_argument(
+        "--exclude-cases",
+        type=Path,
+        action="append",
+        default=[],
+        help="case file whose evidence stays out of training and the probe (repeatable)",
+    )
+    parser.add_argument(
+        "--question-pairs", type=Path, help="JSONL of {id, question, provision_version_id}"
+    )
+    parser.add_argument(
+        "--question-repeat", type=int, default=1, help="times each question pair is used per epoch"
+    )
+    parser.add_argument(
         "--legislation", type=Path, help="directory with sunnakh/uzbek-legislation article shards"
     )
     parser.add_argument(
@@ -382,6 +463,8 @@ def main() -> None:
         parser.error(f"unknown legislation splits: {', '.join(unknown)}")
     if args.legislation_limit < 1:
         parser.error("legislation limit must be positive")
+    if args.question_repeat < 1:
+        parser.error("question repeat must be positive")
 
     started = perf_counter()
     provisions = [
@@ -411,6 +494,30 @@ def main() -> None:
                 search_copy(text[:left] + " " + text[right:]),
             )
         )
+    # Further case files are removed after the split and the probe draw, so the
+    # remaining probe queries stay identical to runs without them.
+    exclude_files = []
+    for path in args.exclude_cases:
+        extra_cases, extra_sha256 = load_cases(path)
+        # Their articles never reach training, so their dev split is a fair extra check.
+        dev_cases += [
+            case for case in extra_cases if case.get("benchmark", {}).get("split") == "dev"
+        ]
+        known = len(excluded)
+        excluded |= {
+            pid for case in extra_cases for group in evidence_groups(case) for pid in group
+        }
+        exclude_files.append(
+            {
+                "file": path.name,
+                "sha256": extra_sha256,
+                "cases": len(extra_cases),
+                "new_articles": len(excluded) - known,
+            }
+        )
+    train_rows = [row for row in train_rows if row["provision_version_id"] not in excluded]
+    holdout_rows = [row for row in holdout_rows if row["provision_version_id"] not in excluded]
+    probe = [item for item in probe if item[0] not in excluded]
     data: dict[str, Any] = {
         "articles": len(provisions),
         "excluded_evidence_articles": sorted(excluded),
@@ -445,6 +552,19 @@ def main() -> None:
             "sampled_rows": len(sample),
         }
         data["train_articles"] = len(train_rows)
+    data["exclude_cases"] = exclude_files
+    questions_sha256 = None
+    if args.question_pairs is not None:
+        texts = {row["provision_version_id"]: row["source_text"] for row in provisions}
+        blocked = excluded | {row["provision_version_id"] for row in holdout_rows}
+        raw = args.question_pairs.read_bytes()
+        questions_sha256 = hashlib.sha256(raw).hexdigest()
+        extra_questions, question_counts = question_rows(
+            map(json.loads, raw.splitlines()), texts, blocked
+        )
+        train_rows = train_rows + extra_questions * args.question_repeat
+        data["question_pairs"] = question_counts
+        data["train_rows"] = len(train_rows)
     _log(json.dumps(data, ensure_ascii=False))
     if args.dry_run:
         print(
@@ -497,6 +617,7 @@ def main() -> None:
             "search_sha256": _sha256(args.corpus / "search.jsonl"),
             "provisions_sha256": _sha256(args.corpus / "provisions.jsonl"),
             "cases_sha256": cases_sha256,
+            "question_pairs_sha256": questions_sha256,
             "legislation_shards": shards,
             "script_sha256": _sha256(Path(__file__)),
         },
