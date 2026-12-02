@@ -156,6 +156,13 @@ class Encoder(Protocol):
 
 
 class BgeEncoder:
+    """Load the verified local BGE-M3 snapshot and embed text offline.
+
+    Initialization sets `HF_HUB_OFFLINE=1` and
+    `DISABLE_SAFETENSORS_CONVERSION=true` for the entire process before
+    importing the model stack. The flags stay set for the serving process.
+    """
+
     def __init__(self, directory: Path, device: str = "cpu") -> None:
         # Check the exact pinned pickle before importing or calling the model stack.
         directory = directory.resolve(strict=True)
@@ -400,7 +407,8 @@ def search_ranked(
         (hit.provision_version_id for hit in lexical_hits),
         (hit.provision_version_id for hit in dense_hits),
     )
+    locators = {hit.provision_version_id: hit.article_locator for hit in lexical_hits + dense_hits}
     return [
-        Hit(rank, pid, dense.locators[pid], score)
+        Hit(rank, pid, locators[pid], score)
         for rank, (pid, score) in enumerate(fused[:top_k], start=1)
     ]

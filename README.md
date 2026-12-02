@@ -246,6 +246,19 @@ revisions, returned claim count, and abstention. Go can match the response's
 The event excludes question text, facts, passages, claims, caller request IDs,
 and credentials. Go owns citation verification and the final decision record.
 
+BM25 is the default retriever. To enable dense or hybrid retrieval, install the
+locked `dense` extra, build the release index with `build-index --dense MODEL_DIR`,
+and set `HUQUQIM_RETRIEVER` to `dense` or `hybrid`. Give the service the local
+BGE-M3 snapshot path in `HUQUQIM_DENSE_MODEL_DIR` and select `cpu` or `cuda` with
+`HUQUQIM_DENSE_DEVICE`.
+
+Dense initialization verifies the pinned `pytorch_model.bin` checksum before
+loading it from the local snapshot. It sets `HF_HUB_OFFLINE=1` and
+`DISABLE_SAFETENSORS_CONVERSION=true` process-wide before importing the model
+stack. The serving process loads models from local files only and never
+downloads weights. The [lab runbook](experiments/LAB.md#measure-bge-m3-in-the-ml-service-on-windows)
+has the build, parity, and timing commands.
+
 ### Generate contract
 
 `POST /internal/v1/generate` uses the same service token and release ID as Analyze.
