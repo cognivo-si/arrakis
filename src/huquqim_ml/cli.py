@@ -9,10 +9,15 @@ python -m huquqim_ml.cli ask CORPUS QUESTION [--base-url URL] [--model NAME]
 python -m huquqim_ml.cli freeze-benchmark CORPUS CASES OUTPUT
 python -m huquqim_ml.cli evaluate CORPUS CASES OUTPUT [--retrieval-only]
 python -m huquqim_ml.cli evaluate-dialogues CORPUS DIALOGUES OUTPUT [--max-questions N]
+python -m huquqim_ml.cli compare-mlflow-runs RUN_ID RUN_ID [--prefix coverage_at_]
+
+evaluate and evaluate-dialogues log to MLflow only with --mlflow (default experiment per
+command, see huquqim_ml.tracking.EXPERIMENTS) or --mlflow-experiment NAME.
 """
 
 import argparse
 import json
+import os
 import platform
 import uuid
 from dataclasses import asdict
@@ -20,6 +25,7 @@ from pathlib import Path
 from typing import Any
 
 from huquqim_ml.analyze import analyze
+from huquqim_ml.common.io import check_new_output
 from huquqim_ml.corpus import (
     CORPUS_SPECS,
     capture_snapshot,
@@ -29,11 +35,19 @@ from huquqim_ml.corpus import (
 )
 from huquqim_ml.evaluation import evaluate, load_cases, source_revision, write_report
 from huquqim_ml.evaluation.benchmark import freeze_benchmark, verify_benchmark
-from huquqim_ml.evaluation.dialogue import load_dialogues, run_dialogues, write_dialogue_report
+from huquqim_ml.evaluation.dialogue import (
+    DIALOGUE_REPORT_SCHEMA_VERSION,
+    load_dialogues,
+    load_procedure_cards,
+    run_dialogues,
+    write_dialogue_report,
+)
+from huquqim_ml.evaluation.report import REPORT_SCHEMA_VERSION
 from huquqim_ml.evaluation.run import JOURNEY_SCOPE_MODES
 from huquqim_ml.generate import (
     DEFAULT_SERVER,
     INTERVIEW_PROMPT_VERSION,
+    PLAN_PROMPT_VERSION,
     PROMPT_VERSION,
     SERVER_PRESETS,
     ChatClient,
@@ -41,6 +55,7 @@ from huquqim_ml.generate import (
     generate,
     read_provisions,
 )
+from huquqim_ml.generate.verify import VERIFIER_VERSION
 from huquqim_ml.retrieval import ANALYZERS, DEFAULT_ANALYZER, DEFAULT_TOP_K, Bm25Index
 from huquqim_ml.retrieval.bm25 import BM25_VERSION, runtime_retrieval_revision
 from huquqim_ml.retrieval.dense import (
@@ -51,7 +66,98 @@ from huquqim_ml.retrieval.dense import (
     build_corpus_vectors,
     retrieval_revision,
 )
+from huquqim_ml.retrieval.glossary import GLOSSARY_VERSION
 from huquqim_ml.retrieval.release import build_indexes, load_index
+from huquqim_ml.retrieval.rerank import (
+    RERANK_DEPTH,
+    RERANK_MODEL,
+    RERANK_REVISION,
+    RERANK_WEIGHTS_SHA256,
+    CrossEncoderReranker,
+    rerank_revision,
+)
+from huquqim_ml.tracking import (
+    DEFAULT_TRACKING_URI,
+    EXPERIMENTS,
+    RunContract,
+    Telemetry,
+    compare_runs,
+    coverage_metrics,
+    file_sha256,
+    flatten_metrics,
+)
+
+
+def _add_tracking_arguments(parser: argparse.ArgumentParser) -> None:
+    parser.add_argument(
+        "--mlflow", action="store_true", help="log this run to MLflow (off by default)"
+    )
+    parser.add_argument(
+        "--mlflow-experiment", help="log to this MLflow experiment instead of the default"
+    )
+    parser.add_argument(
+        "--mlflow-tracking-uri",
+        help=f"MLflow store; default $MLFLOW_TRACKING_URI or {DEFAULT_TRACKING_URI}",
+    )
+    parser.add_argument("--mlflow-run-name", help="MLflow run name")
+
+
+def _add_rerank_arguments(parser: argparse.ArgumentParser) -> None:
+    parser.add_argument(
+        "--rerank-model-dir",
+        type=Path,
+        help=f"rerank the top --rerank-depth candidates with the pinned {RERANK_MODEL}",
+    )
+    parser.add_argument("--rerank-depth", type=int, default=RERANK_DEPTH)
+    parser.add_argument("--rerank-device", default="cpu")
+    parser.add_argument(
+        "--query-expansion",
+        action="store_true",
+        help=f"append legal terms for everyday words before searching ({GLOSSARY_VERSION})",
+    )
+
+
+def _reranker(args: argparse.Namespace) -> CrossEncoderReranker | None:
+    if args.rerank_model_dir is None:
+        return None
+    if args.rerank_depth < args.top_k:
+        raise ValueError("--rerank-depth must be at least --top-k")
+    return CrossEncoderReranker(args.rerank_model_dir, args.rerank_device)
+
+
+def _rerank_lineage(args: argparse.Namespace) -> dict[str, Any] | None:
+    if args.rerank_model_dir is None:
+        return None
+    return {
+        "model": RERANK_MODEL,
+        "revision": RERANK_REVISION,
+        "weights_sha256": RERANK_WEIGHTS_SHA256,
+        "depth": args.rerank_depth,
+        "device": args.rerank_device,
+    }
+
+
+def _check_corpus(corpus: Path) -> None:
+    """Fail early with a readable message when the corpus path is empty or wrong."""
+    if not str(corpus) or str(corpus) == "." or not (corpus / "manifest.json").is_file():
+        raise ValueError(
+            f"no prepared corpus at {str(corpus)!r} (manifest.json missing); "
+            "is the corpus path variable, such as $BROAD, set in this terminal?"
+        )
+
+
+def _experiment(args: argparse.Namespace, area: str) -> str | None:
+    """The MLflow experiment to log to, or None when tracking is off."""
+    if args.mlflow_experiment:
+        return str(args.mlflow_experiment)
+    return EXPERIMENTS[area] if args.mlflow else None
+
+
+def _add_checkpoint_argument(parser: argparse.ArgumentParser) -> None:
+    parser.add_argument(
+        "--dense-checkpoint-sha256",
+        help="evaluate a fine-tuned BGE-M3 checkpoint, named by its weight file's SHA-256",
+    )
 
 
 def main(argv: list[str] | None = None) -> None:
@@ -92,6 +198,7 @@ def main(argv: list[str] | None = None) -> None:
     vectors.add_argument("output", type=Path)
     vectors.add_argument("--dense", type=Path, metavar="MODEL_DIR", required=True)
     vectors.add_argument("--dense-device", default="cpu")
+    _add_checkpoint_argument(vectors)
 
     lookup = commands.add_parser("search-index", help="query a packaged release index")
     lookup.add_argument("directory", type=Path)
@@ -145,6 +252,14 @@ def main(argv: list[str] | None = None) -> None:
     evaluation.add_argument("--benchmark", type=Path, help="frozen benchmark directory")
     evaluation.add_argument("--split", choices=("dev", "test"))
     evaluation.add_argument("--hardware", help="serving hardware description for benchmark lineage")
+    _add_checkpoint_argument(evaluation)
+    _add_rerank_arguments(evaluation)
+    _add_tracking_arguments(evaluation)
+    evaluation.add_argument(
+        "--log-sealed-test",
+        action="store_true",
+        help="allow logging the sealed test split to MLflow (once, at the end)",
+    )
 
     dialogues = commands.add_parser(
         "evaluate-dialogues", help="play scripted interview dialogues against a model"
@@ -164,6 +279,28 @@ def main(argv: list[str] | None = None) -> None:
     dialogues.add_argument("--server", choices=sorted(SERVER_PRESETS), default=DEFAULT_SERVER)
     dialogues.add_argument("--timeout", type=float, default=180.0)
     dialogues.add_argument("--hardware", help="serving hardware description for lineage")
+    dialogues.add_argument("--plan", action="store_true", help="also ask for an action plan")
+    dialogues.add_argument(
+        "--procedure-cards", type=Path, help="JSON Lines of cards by domain (needs --plan)"
+    )
+    dialogues.add_argument(
+        "--split", choices=("dev", "test"), default="dev", help="play only dialogues of this split"
+    )
+    dialogues.add_argument(
+        "--use-sealed-test",
+        action="store_true",
+        help="allow --split test: a final check on dialogues no prompt was tuned on",
+    )
+    _add_checkpoint_argument(dialogues)
+    _add_rerank_arguments(dialogues)
+    _add_tracking_arguments(dialogues)
+
+    compare = commands.add_parser(
+        "compare-mlflow-runs", help="print params that differ and metrics side by side"
+    )
+    compare.add_argument("run_ids", nargs="+")
+    compare.add_argument("--mlflow-tracking-uri", default=None)
+    compare.add_argument("--prefix", default="", help="only metrics starting with this")
 
     freeze = commands.add_parser("freeze-benchmark", help="pin case and corpus digests")
     freeze.add_argument("corpus", type=Path)
@@ -184,9 +321,11 @@ def main(argv: list[str] | None = None) -> None:
             encoder = BgeEncoder(args.dense, args.dense_device) if args.dense is not None else None
             result = build_indexes(args.release, args.output, args.analyzer, dense_encoder=encoder)
         elif args.command == "build-vectors":
-            result = build_corpus_vectors(
-                args.corpus, args.output, BgeEncoder(args.dense, args.dense_device)
+            check_new_output(args.output)  # before minutes of encoding, not after
+            encoder = BgeEncoder(
+                args.dense, args.dense_device, weights_sha256=args.dense_checkpoint_sha256
             )
+            result = build_corpus_vectors(args.corpus, args.output, encoder)
         elif args.command == "search-index":
             packaged = load_index(
                 args.directory,
@@ -211,6 +350,11 @@ def main(argv: list[str] | None = None) -> None:
             result = _evaluate(args)
         elif args.command == "evaluate-dialogues":
             result = _evaluate_dialogues(args)
+        elif args.command == "compare-mlflow-runs":
+            uri = args.mlflow_tracking_uri or os.environ.get(
+                "MLFLOW_TRACKING_URI", DEFAULT_TRACKING_URI
+            )
+            result = compare_runs(uri, args.run_ids, args.prefix)
         elif args.command == "freeze-benchmark":
             result = freeze_benchmark(args.corpus, args.cases, args.output)
         else:
@@ -240,6 +384,7 @@ def _ask(args: argparse.Namespace) -> dict[str, Any]:
         domain=args.domain,
         provisions=read_provisions(args.corpus),
         hits=hits,
+        excerpt_focus=args.question,
     )
     client = ChatClient(args.base_url, args.model, args.timeout, server=args.server)
     result = generate(request, client)
@@ -261,8 +406,159 @@ def _ask(args: argparse.Namespace) -> dict[str, Any]:
 
 
 def _evaluate_dialogues(args: argparse.Namespace) -> dict[str, Any]:
+    _check_corpus(args.corpus)
+    check_new_output(args.output)
+    if args.split == "test" and not args.use_sealed_test:
+        raise ValueError(
+            "the test dialogues are sealed: tune on dev, and pass --use-sealed-test only "
+            "for a final check of a frozen prompt and pipeline"
+        )
     dialogues, dialogues_sha256 = load_dialogues(args.dialogues)
+    dialogues = [d for d in dialogues if d["split"] == args.split]
+    if not dialogues:
+        raise ValueError(f"{args.dialogues.name} has no {args.split} dialogues")
+    cards = None if args.procedure_cards is None else load_procedure_cards(args.procedure_cards)
     client = ChatClient(args.base_url, args.model, args.timeout, server=args.server)
+    telemetry = Telemetry.start(_experiment(args, "dialogues"), args.mlflow_tracking_uri)
+    contract = RunContract.create(
+        "dialogues",
+        repository=Path(__file__).resolve().parent,
+        config={
+            "retriever": args.retriever,
+            "analyzer": args.analyzer,
+            "top_k": args.top_k,
+            "max_questions": args.max_questions,
+            "plan": args.plan,
+            "model": args.model,
+            "server": args.server,
+            "base_url": args.base_url,
+            "prompt_version": PLAN_PROMPT_VERSION if args.plan else INTERVIEW_PROMPT_VERSION,
+            "verifier_version": VERIFIER_VERSION,
+            "dense_weights_sha256": args.dense_checkpoint_sha256 or "base",
+            "rerank": _rerank_lineage(args),
+            "query_expansion": GLOSSARY_VERSION if args.query_expansion else None,
+        },
+        data={
+            "corpus_manifest_sha256": file_sha256(args.corpus / "manifest.json"),
+            "dialogues_sha256": dialogues_sha256,
+            "procedure_cards_sha256": None
+            if args.procedure_cards is None
+            else file_sha256(args.procedure_cards),
+        },
+        split=args.split,
+        labels=_labels(dialogues),
+        protocol=f"dialogue-report-v{DIALOGUE_REPORT_SCHEMA_VERSION}",
+    )
+    prompt = PLAN_PROMPT_VERSION if args.plan else INTERVIEW_PROMPT_VERSION
+    name = args.mlflow_run_name or (
+        f"dialogues-{args.retriever}{'-rerank' if args.rerank_model_dir else ''}"
+        f"{'-glossary' if args.query_expansion else ''}-"
+        f"{args.model.rsplit('/', 1)[-1]}-{prompt}"
+    )
+    with telemetry.run(name, contract) as mlflow_run:
+        mlflow_run.log_dataset(args.dialogues.name, dialogues_sha256, "evaluation")
+        mlflow_run.describe(
+            f"Running: {len(dialogues)} scripted interview dialogues with `{args.model}`, "
+            f"prompt `{prompt}`, `{args.retriever}` retrieval. Results appear when it ends; "
+            "the `progress.*` charts update every turn."
+        )
+        report = _play_dialogues(args, dialogues, dialogues_sha256, cards, client, telemetry)
+        summary = report["summary"]
+        mlflow_run.add_data(
+            vector_manifest_sha256=report["lineage"]["retrieval"].get("vector_manifest_sha256")
+        )
+        mlflow_run.log_metrics(flatten_metrics(summary, "summary."))
+        mlflow_run.log_metrics(_dialogue_headline(summary))
+        validation = mlflow_run.record_validation(
+            {"dialogue_gate": summary["gate"], "risk_recall": summary["risk"]["gate"]}
+        )
+        mlflow_run.describe(_describe_dialogues(args, prompt, summary, validation))
+        mlflow_run.log_artifact(args.output / "report.json", "evaluation")
+    telemetry.flush()
+    # Printed only, never written into report.json, so the report stays reproducible.
+    return report | ({"mlflow_run_id": mlflow_run.run_id} if mlflow_run.run_id else {})
+
+
+def _dialogue_headline(summary: dict[str, Any]) -> dict[str, Any]:
+    """A few top-level metrics with short names, for the runs table columns."""
+    follow_ups = summary["follow_ups"]
+    return {
+        "verified_rate": follow_ups["verified_rate"],
+        "repeat_rate": follow_ups["repeat_rate"],
+        "claim_quote_pass_rate": summary["claim_quote_pass_rate"],
+        "cites_expected": summary["final"]["cites_expected"],
+        "risk_flagged_turns": summary["risk_flags"]["turns_flagged"],
+        "risk_recall": summary["risk"]["recall"],
+        "false_referral_rate": summary["risk"]["false_referral_rate"],
+        "turn_p95_seconds": summary["turn_seconds"]["p95"],
+        "gate_passed": float(bool(summary["gate"]["passed"])),
+    }
+
+
+def _describe_dialogues(
+    args: argparse.Namespace, prompt: str, summary: dict[str, Any], validation: dict[str, Any]
+) -> str:
+    """The run page description: the result a reader needs first, in one table."""
+    f, gate, seconds = summary["follow_ups"], summary["gate"], summary["turn_seconds"]
+    judged = f["proposed"] - f["dropped"].get("budget_spent", 0)
+    risk, expected = summary["risk_flags"], summary["risk"]
+    flags = ", ".join(f"{k} {v}" for k, v in risk["flags"].items()) or "none"
+    stages = ", ".join(f"{k} {v}" for k, v in summary["failure_stages"].items()) or "none"
+    drops = ", ".join(f"{k} {v}" for k, v in f["dropped"].items()) or "none"
+    verdict = "PASSED" if gate["passed"] else "FAILED"
+    return "\n".join(
+        [
+            f"### Interview dialogues: gate {verdict}",
+            "",
+            "| Measure | Result | Gate |",
+            "|---|---|---|",
+            f"| Follow-up questions whose law quote verified | {f['verified']} / {judged}"
+            f" ({_pct(f['verified_rate'])}) | ≥ {_pct(gate['verified_rate_min'])} |",
+            f"| Questions repeating an earlier condition | {_pct(f['repeat_rate'])} |"
+            f" ≤ {_pct(gate['repeat_rate_max'])} |",
+            f"| Claim quotes kept | {_pct(summary['claim_quote_pass_rate'])} | — |",
+            f"| Dialogues ending with the expected law cited | {summary['final']['cites_expected']}"
+            f" / {summary['dialogues']} | — |",
+            f"| Turns sent to a lawyer by a risk flag | {risk['turns_flagged']} ({flags}) | — |",
+            f"| Risky dialogues referred to a lawyer | {_pct(expected['recall'])}"
+            f" of {expected['risky_dialogues']} (missed: {', '.join(expected['missed']) or 'none'})"
+            f" | ≥ {_pct(expected['gate']['threshold'])} |",
+            f"| Safe dialogues referred anyway | {_pct(expected['false_referral_rate'])} | — |",
+            f"| Answers citing a cut (excerpted) article: lawyer spot-check |"
+            f" {summary['excerpts']['turns_citing_excerpts']}"
+            f" ({', '.join(summary['excerpts']['spot_check']) or 'none'}) | — |",
+            f"| Turn time p50 / p95 | {seconds['p50']} s / {seconds['p95']} s |"
+            " ≤ 10 s on the lab GPU |",
+            "",
+            f"**Setup:** `{args.model}` via {args.server}, prompt `{prompt}`, `{args.retriever}`"
+            f" retrieval (top {args.top_k}), up to {args.max_questions} questions,"
+            f" {summary['dialogues']} dialogues ({summary['reviewed_dialogues']} reviewed).",
+            f"**Dropped questions:** {drops}.",
+            f"**Where turns failed:** {stages}.",
+            f"**Validation:** `{validation['status']}`; promotion blocked by"
+            f" {', '.join(validation['promotion_blockers']) or 'nothing'}.",
+            "Full numbers: `evaluation/report.json`. Per-turn traces: Traces tab.",
+        ]
+    )
+
+
+def _pct(value: float | None) -> str:
+    return "n/a" if value is None else f"{value:.0%}"
+
+
+def _labels(rows: Any) -> str:
+    reviewed = [row["reviewed_by"] is not None for row in rows]
+    return "reviewed" if all(reviewed) else "unreviewed" if not any(reviewed) else "mixed"
+
+
+def _play_dialogues(
+    args: argparse.Namespace,
+    dialogues: Any,
+    dialogues_sha256: str,
+    cards: Any,
+    client: ChatClient,
+    telemetry: Telemetry,
+) -> dict[str, Any]:
     run = run_dialogues(
         args.corpus,
         dialogues,
@@ -274,28 +570,43 @@ def _evaluate_dialogues(args: argparse.Namespace) -> dict[str, Any]:
         vectors=args.vectors,
         model_dir=args.dense_model_dir,
         dense_device=args.dense_device,
+        plan=args.plan,
+        procedure_cards=cards,
+        dense_weights_sha256=args.dense_checkpoint_sha256,
+        telemetry=telemetry,
+        reranker=_reranker(args),
+        rerank_depth=args.rerank_depth,
+        query_expansion=args.query_expansion,
     )
     retrieval: dict[str, Any] = {
         "method": args.retriever,
         "analyzer": args.analyzer,
         "top_k": args.top_k,
     }
+    if args.rerank_model_dir is not None:
+        retrieval["rerank"] = _rerank_lineage(args)
+    if args.query_expansion:
+        retrieval["query_expansion"] = GLOSSARY_VERSION
     if args.retriever != "bm25":
         retrieval.update(
             model=BGE_MODEL,
             model_revision=BGE_SPEC.revision,
             device=args.dense_device,
             vector_manifest_sha256=run.vector_manifest_sha256,
+            weights_sha256=args.dense_checkpoint_sha256 or "base",
         )
     lineage = {
         "source": source_revision(Path(__file__).resolve().parent),
         "corpus_manifest_sha256": run.corpus_manifest_sha256,
         "dialogues_file": args.dialogues.name,
+        "split": args.split,
         "dialogues_sha256": dialogues_sha256,
         "retrieval": retrieval,
         "model": client.model,
         "server": client.server,
-        "prompt_version": INTERVIEW_PROMPT_VERSION,
+        "prompt_version": PLAN_PROMPT_VERSION if args.plan else INTERVIEW_PROMPT_VERSION,
+        "procedure_cards_file": None if args.procedure_cards is None else args.procedure_cards.name,
+        "verifier_version": VERIFIER_VERSION,
         "evaluator_platform": platform.platform(),
         "serving_hardware": args.hardware,
     }
@@ -303,6 +614,110 @@ def _evaluate_dialogues(args: argparse.Namespace) -> dict[str, Any]:
 
 
 def _evaluate(args: argparse.Namespace) -> dict[str, Any]:
+    _check_corpus(args.corpus)
+    experiment = _experiment(args, "retrieval" if args.retrieval_only else "answer")
+    if experiment and args.split == "test" and not args.log_sealed_test:
+        raise ValueError(
+            "the test split is sealed: iterate on dev, and pass --log-sealed-test "
+            "only for the final run"
+        )
+    telemetry = Telemetry.start(experiment, args.mlflow_tracking_uri)
+    checkpoint = args.dense_checkpoint_sha256
+    name = args.mlflow_run_name or (
+        f"{'retrieval' if args.retrieval_only else 'answer'}-{args.split or 'unsplit'}-"
+        f"{args.retriever}{'-rerank' if args.rerank_model_dir else ''}"
+        f"{'-glossary' if args.query_expansion else ''}-"
+        f"{'checkpoint-' + checkpoint[:8] if checkpoint else 'base'}"
+    )
+    cases, cases_sha256 = load_cases(args.cases)
+    contract = RunContract.create(
+        "evaluation",
+        repository=Path(__file__).resolve().parent,
+        config={
+            "retrieval_only": args.retrieval_only,
+            "retriever": args.retriever,
+            "analyzer": args.analyzer,
+            "top_k": args.top_k,
+            "journey_scope": args.journey_scope,
+            "dense_weights_sha256": checkpoint or ("base" if args.retriever != "bm25" else None),
+            "rerank": _rerank_lineage(args),
+            "query_expansion": GLOSSARY_VERSION if args.query_expansion else None,
+            "model": None if args.retrieval_only else args.model,
+            "server": None if args.retrieval_only else args.server,
+            "base_url": None if args.retrieval_only else args.base_url,
+            "prompt_version": None if args.retrieval_only else PROMPT_VERSION,
+            "verifier_version": None if args.retrieval_only else VERIFIER_VERSION,
+        },
+        data={
+            "corpus_manifest_sha256": file_sha256(args.corpus / "manifest.json"),
+            "cases_sha256": cases_sha256,
+            "benchmark_manifest_sha256": None
+            if args.benchmark is None
+            else file_sha256(args.benchmark / "manifest.json"),
+        },
+        split=args.split or "unsplit",
+        labels=_labels(cases),
+        protocol=f"benchmark-report-v{REPORT_SCHEMA_VERSION}",
+    )
+    with telemetry.run(name, contract) as mlflow_run:
+        mlflow_run.log_dataset(args.cases.name, cases_sha256, "evaluation")
+        mlflow_run.describe(f"Running: {len(cases)} cases, `{args.retriever}` retrieval.")
+        report, run = _run_evaluation(args)
+        mlflow_run.add_data(
+            vector_manifest_sha256=report["lineage"]["retrieval"].get("vector_manifest_sha256")
+        )
+        coverage = coverage_metrics(run.results)
+        headline = {
+            f"coverage_at_{k}": coverage[f"coverage_at_{k}.all.count"]
+            / coverage[f"coverage_at_{k}.all.denominator"]
+            for k in (1, 5, 20)
+            if coverage.get(f"coverage_at_{k}.all.denominator")
+        }
+        mlflow_run.log_metrics(flatten_metrics(report["summary"], "summary."))
+        mlflow_run.log_metrics(coverage)
+        mlflow_run.log_metrics(headline)
+        validation = mlflow_run.record_validation(report["summary"].get("gates"))
+        mlflow_run.describe(_describe_evaluation(args, coverage, validation))
+        mlflow_run.log_artifact(args.output / "report.json", "evaluation")
+    return report | ({"mlflow_run_id": mlflow_run.run_id} if mlflow_run.run_id else {})
+
+
+def _describe_evaluation(
+    args: argparse.Namespace, coverage: dict[str, float], validation: dict[str, Any]
+) -> str:
+    """The run page description: evidence coverage overall and per input language."""
+    rows = ["| Slice | top 1 | top 5 | top 20 |", "|---|---|---|---|"]
+    slices = sorted(
+        {key.split(".", 1)[1].rsplit(".", 1)[0] for key in coverage if key.endswith(".count")},
+        key=lambda name: (name != "all", name),
+    )
+    for name in slices:
+        cells = []
+        for k in (1, 5, 20):
+            count = coverage.get(f"coverage_at_{k}.{name}.count")
+            total = coverage.get(f"coverage_at_{k}.{name}.denominator")
+            cells.append("—" if not total else f"{int(count or 0)}/{int(total)}")
+        rows.append(f"| {name} | " + " | ".join(cells) + " |")
+    checks = ", ".join(f"{k} {v}" for k, v in validation["checks"].items()) or "none"
+    return "\n".join(
+        [
+            f"### {'Retrieval' if args.retrieval_only else 'Answer'} benchmark,"
+            f" split `{args.split or 'unsplit'}`: cases whose evidence is in the top k",
+            "",
+            *rows,
+            "",
+            f"**Setup:** `{args.retriever}` retrieval, top {args.top_k}, weights"
+            f" `{args.dense_checkpoint_sha256 or 'base'}`"
+            + ("" if args.retrieval_only else f", model `{args.model}`")
+            + ".",
+            f"**Gates:** {checks}. **Validation:** `{validation['status']}`; promotion blocked"
+            f" by {', '.join(validation['promotion_blockers']) or 'nothing'}.",
+        ]
+    )
+
+
+def _run_evaluation(args: argparse.Namespace) -> tuple[dict[str, Any], Any]:
+    check_new_output(args.output)
     cases, cases_sha256 = load_cases(args.cases)
     if (args.benchmark is None) != (args.split is None):
         raise ValueError("--benchmark and --split must be specified together")
@@ -312,6 +727,10 @@ def _evaluate(args: argparse.Namespace) -> dict[str, Any]:
     revision = retrieval_revision(
         args.retriever, runtime_retrieval_revision(f"bm25-v{BM25_VERSION}-{args.analyzer}")
     )
+    if args.rerank_model_dir is not None:
+        revision = f"{revision}-{rerank_revision(args.rerank_depth)}"
+    if args.query_expansion:
+        revision = f"{revision}-{GLOSSARY_VERSION}"
     benchmark_lineage = None
     if args.benchmark is not None:
         pinned_corpus, benchmark_digest = verify_benchmark(args.benchmark, cases, cases_sha256)
@@ -340,8 +759,16 @@ def _evaluate(args: argparse.Namespace) -> dict[str, Any]:
         vectors=args.vectors,
         model_dir=args.dense_model_dir,
         dense_device=args.dense_device,
+        dense_weights_sha256=args.dense_checkpoint_sha256,
+        reranker=_reranker(args),
+        rerank_depth=args.rerank_depth,
+        query_expansion=args.query_expansion,
     )
     retrieval = {"method": args.retriever, "analyzer": args.analyzer, "top_k": args.top_k}
+    if args.rerank_model_dir is not None:
+        retrieval["rerank"] = _rerank_lineage(args)
+    if args.query_expansion:
+        retrieval["query_expansion"] = GLOSSARY_VERSION
     if args.retriever != "bm25":
         retrieval.update(
             model=BGE_MODEL,
@@ -349,6 +776,7 @@ def _evaluate(args: argparse.Namespace) -> dict[str, Any]:
             retrieval_revision=revision,
             device=args.dense_device,
             vector_manifest_sha256=run.vector_manifest_sha256,
+            weights_sha256=args.dense_checkpoint_sha256 or "base",
         )
     lineage = {
         "source": source_revision(Path(__file__).resolve().parent),
@@ -359,11 +787,12 @@ def _evaluate(args: argparse.Namespace) -> dict[str, Any]:
         "model": None if client is None else client.model,
         "server": None if client is None else client.server,
         "prompt_version": None if client is None else PROMPT_VERSION,
+        "verifier_version": None if client is None else VERIFIER_VERSION,
     }
     if benchmark_lineage is not None:
         lineage["benchmark"] = benchmark_lineage
     report: dict[str, Any] = write_report(args.output, run, lineage, benchmark_split=args.split)
-    return report
+    return report, run
 
 
 if __name__ == "__main__":

@@ -21,13 +21,20 @@ def sha256_hex(content: bytes) -> str:
     return sha256(content).hexdigest()
 
 
+def check_new_output(output: Path) -> None:
+    """Fail before slow work starts if ``output`` already exists."""
+    if output.exists() or output.is_symlink():
+        raise FileExistsError(f"output already exists: {output}")
+
+
 def write_new_directory(output: Path, files: Mapping[str, bytes]) -> None:
     """Create ``output`` containing exactly ``files``, atomically.
 
-    Raises ``FileExistsError`` instead of replacing anything at ``output``.
+    Raises ``FileExistsError`` instead of replacing anything at ``output``. Missing parent
+    directories are created.
     """
-    if output.exists() or output.is_symlink():
-        raise FileExistsError(f"output already exists: {output}")
+    check_new_output(output)
+    output.parent.mkdir(parents=True, exist_ok=True)
     with TemporaryDirectory(dir=output.parent) as temporary:
         staged = Path(temporary) / output.name
         staged.mkdir()

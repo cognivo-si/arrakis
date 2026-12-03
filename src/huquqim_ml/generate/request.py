@@ -10,6 +10,7 @@ from collections.abc import Iterable, Sequence
 from pathlib import Path
 from typing import Literal, NotRequired, TypedDict
 
+from huquqim_ml.common.text import excerpt
 from huquqim_ml.corpus import ProvisionRow, verify_corpus
 from huquqim_ml.retrieval import Hit
 
@@ -18,6 +19,7 @@ MAX_HISTORY_TURNS = 6
 MAX_PASSAGE_CHARACTERS = 6000
 MAX_INTERVIEW_STEPS = 8
 MAX_QUESTIONS = 5
+MAX_PROCEDURE_CARDS = 8
 
 Locale = Literal["uz_latn", "uz_cyrl", "ru"]
 
@@ -53,6 +55,14 @@ class InterviewStep(TypedDict):
     answer: str  # the person's words, or "unknown"
 
 
+class ProcedureCard(TypedDict):
+    """Lawyer-approved practical steps (where to submit, what to bring), supplied by Go."""
+
+    card_id: str
+    title: str
+    text: str
+
+
 class GenerateRequest(TypedDict):
     request_id: str
     release_id: str
@@ -66,6 +76,8 @@ class GenerateRequest(TypedDict):
     desired_outcome: NotRequired[str | None]
     interview: NotRequired[list[InterviewStep]]
     questions_left: NotRequired[int]
+    # Plan mode (needs interview mode): present when Go wants an action plan.
+    procedure_cards: NotRequired[list[ProcedureCard]]
 
 
 def is_interview(request: GenerateRequest) -> bool:
@@ -73,18 +85,31 @@ def is_interview(request: GenerateRequest) -> bool:
     return "interview" in request
 
 
-def passage_from_provision(provision: ProvisionRow) -> Passage:
-    """Map a corpus provision to a passage; the text is the exact official text."""
-    if len(provision["source_text"]) > MAX_PASSAGE_CHARACTERS:
-        raise ValueError(
-            f"{provision['provision_version_id']} exceeds {MAX_PASSAGE_CHARACTERS} characters"
-        )
+def is_plan(request: GenerateRequest) -> bool:
+    """Plan mode is on when the request carries ``procedure_cards``, even an empty list."""
+    return "procedure_cards" in request
+
+
+def passage_from_provision(provision: ProvisionRow, focus: str | None = None) -> Passage:
+    """Map a corpus provision to a passage; the text is the exact official text.
+
+    A provision longer than the passage limit is sent as the contiguous excerpt that best
+    matches ``focus`` (the search text), so quotes still verify against official words.
+    Without ``focus`` such a provision is an error.
+    """
+    text = provision["source_text"]
+    if len(text) > MAX_PASSAGE_CHARACTERS:
+        if focus is None:
+            raise ValueError(
+                f"{provision['provision_version_id']} exceeds {MAX_PASSAGE_CHARACTERS} characters"
+            )
+        text = excerpt(text, focus, MAX_PASSAGE_CHARACTERS)
     return {
         "provision_version_id": provision["provision_version_id"],
         "act_title": provision["act_title"],
         "locator": provision["article_locator"],
         "source_language": provision["source_language"],
-        "text": provision["source_text"],
+        "text": text,
     }
 
 
@@ -111,10 +136,16 @@ def build_request(
     interview: Iterable[InterviewStep] | None = None,
     desired_outcome: str | None = None,
     questions_left: int = 3,
+    procedure_cards: Iterable[ProcedureCard] | None = None,
+    excerpt_focus: str | None = None,
 ) -> GenerateRequest:
     """Build a request whose passages are the hit provisions, in rank order.
 
-    Passing ``interview`` (even empty) builds an interview-mode request.
+    ``excerpt_focus`` (usually the search text) lets an over-long provision be sent as
+    its best-matching exact excerpt instead of failing.
+
+    Passing ``interview`` (even empty) builds an interview-mode request; passing
+    ``procedure_cards`` as well asks for an action plan.
     """
     if not question.strip():
         raise ValueError("question is empty")
@@ -139,7 +170,7 @@ def build_request(
         "facts": list(facts),
         "domain": domain,
         "passages": [
-            passage_from_provision(provisions[hit.provision_version_id])
+            passage_from_provision(provisions[hit.provision_version_id], excerpt_focus)
             for hit in sorted(hits, key=lambda hit: hit.rank)
         ],
     }
@@ -152,6 +183,18 @@ def build_request(
         request["interview"] = steps
         request["desired_outcome"] = desired_outcome
         request["questions_left"] = questions_left
-    elif desired_outcome is not None:
-        raise ValueError("desired_outcome needs interview mode")
+    elif desired_outcome is not None or procedure_cards is not None:
+        raise ValueError("desired_outcome and procedure_cards need interview mode")
+    if procedure_cards is not None:
+        cards = list(procedure_cards)
+        if len(cards) > MAX_PROCEDURE_CARDS:
+            raise ValueError(f"at most {MAX_PROCEDURE_CARDS} procedure cards, got {len(cards)}")
+        ids = [card["card_id"] for card in cards]
+        if len(set(ids)) != len(ids) or set(ids) & {
+            p["provision_version_id"] for p in request["passages"]
+        }:
+            raise ValueError(
+                "procedure card IDs must be distinct from each other and from passages"
+            )
+        request["procedure_cards"] = cards
     return request

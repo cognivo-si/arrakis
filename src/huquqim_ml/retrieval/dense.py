@@ -130,11 +130,12 @@ def vector_files(
     }
 
 
-def bge_configuration() -> dict[str, Any]:
+def bge_configuration(weights_sha256: str | None = None) -> dict[str, Any]:
+    """Vector metadata identity; ``weights_sha256`` differs only for a fine-tuned checkpoint."""
     return {
         "model": BGE_MODEL,
         "revision": BGE_SPEC.revision,
-        "weight_sha256": BGE_WEIGHTS_SHA256,
+        "weight_sha256": weights_sha256 or BGE_WEIGHTS_SHA256,
         "chunk_tokens": CHUNK_TOKENS,
         "chunk_overlap": CHUNK_OVERLAP,
         "dtype": "float32",
@@ -163,15 +164,28 @@ class BgeEncoder:
     importing the model stack. The flags stay set for the serving process.
     """
 
-    def __init__(self, directory: Path, device: str = "cpu") -> None:
-        # Check the exact pinned pickle before importing or calling the model stack.
+    def __init__(
+        self, directory: Path, device: str = "cpu", *, weights_sha256: str | None = None
+    ) -> None:
+        """Load the pinned base snapshot, or an evaluation checkpoint named by its digest.
+
+        A fine-tuned checkpoint (offline evaluation only, never serving) is accepted when
+        the caller passes the SHA-256 of its ``model.safetensors`` or ``pytorch_model.bin``.
+        """
+        # Check the exact pinned weights before importing or calling the model stack.
         directory = directory.resolve(strict=True)
         if not directory.is_dir():
             raise ValueError("BGE-M3 requires a local model directory")
-        with (directory / "pytorch_model.bin").open("rb") as weights:
+        expected = weights_sha256 or BGE_WEIGHTS_SHA256
+        weights_file = directory / "pytorch_model.bin"
+        if expected != BGE_WEIGHTS_SHA256 and not weights_file.exists():
+            weights_file = directory / "model.safetensors"
+        with weights_file.open("rb") as weights:
             digest = file_digest(weights, "sha256").hexdigest()
-        if digest != BGE_WEIGHTS_SHA256:
-            raise ValueError("BGE-M3 pytorch_model.bin SHA-256 mismatch")
+        if digest != expected:
+            raise ValueError(f"BGE-M3 {weights_file.name} SHA-256 mismatch")
+        self.weights_sha256 = expected
+        use_safetensors = weights_file.name == "model.safetensors"
         os.environ["HF_HUB_OFFLINE"] = "1"
         os.environ["DISABLE_SAFETENSORS_CONVERSION"] = "true"
         try:
@@ -186,7 +200,7 @@ class BgeEncoder:
         transformer = package.models.Transformer(
             str(directory),
             max_seq_length=BGE_SPEC.max_sequence_length,
-            model_args=offline | {"use_safetensors": False, "weights_only": True},
+            model_args=offline | {"use_safetensors": use_safetensors, "weights_only": True},
             tokenizer_args=offline.copy(),
             config_args=offline.copy(),
         )
@@ -244,7 +258,7 @@ def build_vector_files(
             chunks.append(passage)
     data = encoder.passage_bytes(chunks) if chunks else b""
     files, metadata = vector_files(data, BGE_WIDTH, ids, ordinals)
-    return files, bge_configuration() | metadata
+    return files, bge_configuration(getattr(encoder, "weights_sha256", None)) | metadata
 
 
 def load_vectors(
@@ -253,8 +267,9 @@ def load_vectors(
     expected_ids: Iterable[str],
     *,
     prefix: str = "",
+    weights_sha256: str | None = None,
 ) -> PassageVectors:
-    configuration = bge_configuration() | {"layout": VECTOR_LAYOUT}
+    configuration = bge_configuration(weights_sha256) | {"layout": VECTOR_LAYOUT}
     if any(metadata.get(k) != v for k, v in configuration.items()):
         raise ValueError("unsupported dense vector configuration")
     shape = metadata.get("shape")
@@ -311,7 +326,11 @@ def build_corpus_vectors(corpus: Path, output: Path, encoder: Encoder) -> dict[s
 
 
 def load_corpus_vectors(
-    corpus: Path, directory: Path, ids: Iterable[str]
+    corpus: Path,
+    directory: Path,
+    ids: Iterable[str],
+    *,
+    weights_sha256: str | None = None,
 ) -> tuple[PassageVectors, str]:
     manifest_bytes = (directory / "metadata.json").read_bytes()
     metadata = json.loads(manifest_bytes)
@@ -321,7 +340,8 @@ def load_corpus_vectors(
         (corpus / "manifest.json").read_bytes()
     ) or metadata.get("search_sha256") != sha256_hex((corpus / "search.jsonl").read_bytes()):
         raise ValueError("dense vectors belong to a different corpus")
-    return load_vectors(directory, metadata, ids), sha256_hex(manifest_bytes)
+    vectors = load_vectors(directory, metadata, ids, weights_sha256=weights_sha256)
+    return vectors, sha256_hex(manifest_bytes)
 
 
 @dataclass(frozen=True)

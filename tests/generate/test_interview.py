@@ -205,15 +205,32 @@ def test_prompt_shows_goal_interview_and_budget_only_in_interview_mode() -> None
     assert "follow_up_question" in plain[0]["content"]
     user = interview[-1]["content"]
     assert user.startswith("Goal: Uyda yana bir oy qolish\nInterview so far:\n")
-    assert f"1. Q: {QUESTION}\n   A: unknown" in user
+    assert f"1. Q: {QUESTION}\n   Checked condition (passage [" in user
+    assert f']): "{CONDITION_QUOTE}"\n   A: unknown' in user
     assert "Questions left: 2\n\nQuestion: " in user
     assert "follow_up.quote" in interview[0]["content"]
     assert "follow_up_question" not in interview[0]["content"]
 
 
+def test_prompt_names_a_condition_whose_passage_is_no_longer_retrieved() -> None:
+    gone = step() | {"condition": {"provision_version_id": "other-v1", "quote": "eski shart"}}
+
+    user = build_messages(interview_request([gone]))[-1]["content"]
+
+    assert 'Checked condition (an earlier passage): "eski shart"' in user
+
+
+def test_interview_rules_ground_risk_flags_in_the_persons_words() -> None:
+    system = build_messages(interview_request())[0]["content"]
+    plain = build_messages(cast(GenerateRequest, FIXTURE["request"]))[0]["content"]
+
+    assert "A risk flag needs the person's own words" in system
+    assert "A risk flag needs the person's own words" not in plain
+
+
 def test_prompt_version_follows_the_mode() -> None:
     assert prompt_version(cast(GenerateRequest, FIXTURE["request"])) == "generate-v2"
-    assert prompt_version(interview_request()) == "generate-v3"
+    assert prompt_version(interview_request()) == "generate-v3.2"
 
 
 def test_interview_reply_schema_asks_for_a_cited_follow_up() -> None:
@@ -240,7 +257,7 @@ def test_generate_maps_the_condition_passage_and_hides_the_plain_question() -> N
 
     result = generate(interview_request(), model)
 
-    assert result.prompt_version == "generate-v3"
+    assert result.prompt_version == "generate-v3.2"
     assert result.response is not None
     assert result.response["follow_up_question"] is None
     assert result.response["follow_up"]["condition"] == {
@@ -325,11 +342,24 @@ def test_a_question_about_a_condition_already_asked_is_dropped(asked: str) -> No
 
 
 def test_a_different_condition_in_the_same_passage_may_be_asked() -> None:
-    request = interview_request([step(quote="kamida bir oy oldin yozma ogohlantiradi")])
+    earlier = step(quote="kamida bir oy oldin yozma ogohlantiradi") | {
+        "question": "Ogohlantirish yozma bo'ldimi?"
+    }
 
-    result = verify_response(request, response(follow_up()))
+    result = verify_response(interview_request([earlier]), response(follow_up()))
 
     assert result.follow_up is not None
+
+
+@pytest.mark.parametrize(
+    "earlier", [QUESTION, f"  {QUESTION.upper()}  ", QUESTION.rstrip("?").replace("'", "ʻ")]
+)
+def test_the_same_question_text_is_a_repeat_whatever_condition_it_quotes(earlier: str) -> None:
+    other_condition = step(quote="kamida bir oy oldin yozma ogohlantiradi") | {"question": earlier}
+
+    result = verify_response(interview_request([other_condition]), response(follow_up()))
+
+    assert result.follow_up_dropped == "already_asked"
 
 
 def test_no_follow_up_once_the_budget_is_spent() -> None:

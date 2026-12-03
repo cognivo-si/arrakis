@@ -1,6 +1,6 @@
 {
   "$schema": "http://json-schema.org/draft-07/schema#",
-  "$comment": "GenerateRequest, GenerateResponse and the types they reference, copied unchanged from the v2 wire definitions (urn:huquqim:contracts:v2). Validate against one definition, e.g. huquqim_ml.contracts.definition(\"generate\", \"GenerateRequest\"). Interview mode (desired_outcome, interview, questions_left, follow_up) is additive: a request without interview gets the v2 response.",
+  "$comment": "GenerateRequest, GenerateResponse and the types they reference, copied unchanged from the v2 wire definitions (urn:huquqim:contracts:v2). Validate against one definition, e.g. huquqim_ml.contracts.definition(\"generate\", \"GenerateRequest\"). Interview mode (desired_outcome, interview, questions_left, follow_up) is additive: a request without interview gets the v2 response. Plan mode (procedure_cards, plan) is additive too: a request without procedure_cards gets no plan.",
   "definitions": {
     "GenerateRequest": {
       "description": "Go -> private LLM service. Passages are supplied by Go from canonical storage; the model sees nothing else.",
@@ -90,7 +90,20 @@
           "type": "integer",
           "minimum": 0,
           "maximum": 5
+        },
+        "procedure_cards": {
+          "description": "Plan mode, only with interview: lawyer-approved procedure cards Go supplies. Its presence (even empty) adds plan to the response.",
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/ProcedureCard"
+          },
+          "maxItems": 8
         }
+      },
+      "dependencies": {
+        "procedure_cards": [
+          "interview"
+        ]
       }
     },
     "GenerateResponse": {
@@ -184,6 +197,17 @@
           "anyOf": [
             {
               "$ref": "#/definitions/FollowUp"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "plan": {
+          "description": "Plan mode only. Untrusted: Go verifies every step citation, and every number in a step must appear in its quotes.",
+          "anyOf": [
+            {
+              "$ref": "#/definitions/Plan"
             },
             {
               "type": "null"
@@ -506,6 +530,127 @@
             "type": "string",
             "minLength": 1,
             "maxLength": 60
+          }
+        }
+      }
+    },
+    "ProcedureCard": {
+      "description": "Practical procedure (where to submit, what to bring) written and approved by a lawyer.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "card_id",
+        "title",
+        "text"
+      ],
+      "properties": {
+        "card_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200,
+          "pattern": "\\S"
+        },
+        "text": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 2000,
+          "pattern": "\\S"
+        }
+      }
+    },
+    "PlanCitation": {
+      "description": "A quote from a passage (source_id = provision_version_id) or a procedure card (source_id = card_id).",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "source_id",
+        "quote"
+      ],
+      "properties": {
+        "source_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "quote": {
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 600
+        }
+      }
+    },
+    "PlanStep": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "kind",
+        "text",
+        "citations"
+      ],
+      "properties": {
+        "kind": {
+          "enum": [
+            "action",
+            "evidence",
+            "deadline",
+            "where_to_submit"
+          ]
+        },
+        "text": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 300
+        },
+        "citations": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 2,
+          "items": {
+            "$ref": "#/definitions/PlanCitation"
+          }
+        }
+      }
+    },
+    "Plan": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "options"
+      ],
+      "properties": {
+        "options": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 3,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "title",
+              "fits_goal",
+              "steps"
+            ],
+            "properties": {
+              "title": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 120
+              },
+              "fits_goal": {
+                "type": "boolean"
+              },
+              "steps": {
+                "type": "array",
+                "minItems": 1,
+                "maxItems": 6,
+                "items": {
+                  "$ref": "#/definitions/PlanStep"
+                }
+              }
+            }
           }
         }
       }

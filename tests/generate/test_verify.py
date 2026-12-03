@@ -131,3 +131,66 @@ def test_counts_an_apostrophe_only_mismatch_separately_but_still_drops_it() -> N
 
     assert result.outcome == "limited"
     assert result.dropped == {"apostrophe_mismatch": 1, "quote_not_found": 1}
+
+
+def worded(text: str, quote: str = GOOD_QUOTE) -> dict[str, Any]:
+    return claim(quote) | {"text": text}
+
+
+@pytest.mark.parametrize(
+    ("text", "reason"),
+    [
+        ("Ijarachi kamida 3 oy oldin ogohlantiriladi.", "unsupported_number"),
+        ("Ijarachi 1,5 oy oldin ogohlantiriladi.", "unsupported_number"),
+        ("Ijarachi albatta bir oy oldin ogohlantiriladi.", "unsupported_certainty"),
+        ("Вы выиграете: арендатора предупреждают за месяц.", "unsupported_certainty"),
+    ],
+)
+def test_a_claim_may_not_add_numbers_or_certainty_its_quotes_lack(text: str, reason: str) -> None:
+    result = verify_response(REQUEST, response(worded(text)))
+
+    assert result.dropped == {reason: 1}
+    assert result.outcome == "limited"
+
+
+def test_numbers_in_a_cited_locator_and_words_in_the_quote_are_allowed() -> None:
+    request = copy.deepcopy(FIXTURE["request"])
+    passage = request["passages"][0]
+    passage["locator"] = "7-modda"
+    passage["text"] += " Huquqlar albatta kafolatlanadi."
+    texts = [
+        "7-moddaga ko'ra ijarachi bir oy oldin ogohlantiriladi.",
+        "Huquqlar albatta kafolatlanadi deb yozilgan.",
+    ]
+    quotes = [GOOD_QUOTE, "Huquqlar albatta kafolatlanadi"]
+
+    result = verify_response(
+        cast(GenerateRequest, request),
+        response(*(worded(text, quote) for text, quote in zip(texts, quotes, strict=True))),
+    )
+
+    assert result.dropped == {}
+    assert len(result.claims) == 2
+
+
+@pytest.mark.parametrize(
+    ("quote_words", "claim", "kept"),
+    [
+        ("uch kun ichida", "3 kun ichida", True),
+        ("uchinchi shaxs", "3-shaxs", True),
+        ("o'n besh kun", "15 kun", True),
+        ("в течение трёх дней", "в течение 3 дней", True),
+        ("uchun beriladi", "3 marta beriladi", False),
+        ("uch kun ichida", "4 kun ichida", False),
+    ],
+)
+def test_number_words_in_a_quote_support_the_same_digits(
+    quote_words: str, claim: str, kept: bool
+) -> None:
+    request = copy.deepcopy(FIXTURE["request"])
+    request["passages"][0]["text"] += f" Qoida: {quote_words} amal qiladi."
+    reply = response(worded(claim, f"Qoida: {quote_words} amal qiladi"))
+
+    result = verify_response(cast(GenerateRequest, request), reply)
+
+    assert (len(result.claims) == 1) is kept

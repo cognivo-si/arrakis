@@ -675,6 +675,13 @@ On the lab PC (PowerShell), with the model served on an OpenAI-compatible endpoi
 Add `--retriever hybrid --vectors $BroadVectors --dense-model-dir $ModelDir --dense-device cuda`
 for a second run with dense retrieval. Run one heavy GPU job at a time.
 
+Add `--plan` for a third run that also asks for an action plan every turn (prompt
+`generate-v4`), and `--procedure-cards cards.jsonl` once the lawyer's cards exist (one
+JSON object per line: `domain`, `card_id`, `title`, `text`). Without cards a plan can
+only cite law text, so expect few `where_to_submit` steps. `summary.plan` reports how
+many proposed steps survived verification and why the others were dropped
+(`unsupported_number` means the step named a number its quote does not contain).
+
 Read `report.json` → `summary`:
 
 | Field | Gate |
@@ -686,10 +693,41 @@ Read `report.json` → `summary`:
 | `retrieval.covered_first_turn` / `covered_last_turn` | whether answers helped search |
 | `turn_seconds.p95` | ≤ 10 s per turn on the lab GPU |
 
+Only dialogues of `--split` (default `dev`) are played. Dialogues with `"split": "test"`
+are sealed: `--split test` also needs `--use-sealed-test`, and is meant for one final check
+of a frozen prompt and pipeline, never for tuning. Do not read test turns to pick fixes.
+
 `gate.passed` combines the first two. The dialogues are unreviewed drafts, so a pass
 is a go-ahead for the Go team to build the screens, not a promotion result.
 `turns.jsonl` holds every turn, including each question, its condition passage and
 the simulated answer; read a few by hand before trusting the numbers.
+
+### Track runs in MLflow (optional)
+
+Add `--mlflow` to `evaluate` or `evaluate-dialogues` to log the run to the local store
+`mlflow.db` (or `$MLFLOW_TRACKING_URI`). Results are identical with or without it; if
+MLflow is missing or unreachable the run warns once and carries on. Experiments are
+comparison boundaries, so the default depends only on the command:
+
+| Command | Experiment |
+|---|---|
+| `evaluate --retrieval-only` | `huquqim/retrieval/benchmark` |
+| `evaluate` | `huquqim/answer/benchmark` |
+| `evaluate-dialogues` | `huquqim/interview/dialogues` |
+| fine-tuning (`training_run`) | `huquqim/retrieval/ict-finetune` |
+
+Retriever, checkpoint, model, prompt version and split are run parameters and tags.
+Each run carries `lineage/manifest.json` (commit, dirty state, data digests, config
+digest, Python, `uv.lock` digest, package versions), `config/resolved_config.json`,
+`evaluation/report.json` and `evaluation/validation_report.json`. `validation.status`
+is fail-closed (`passed`, `rejected`, `incomplete`, `no_gates`), and
+`promotion.eligible` is true only for a clean commit, reviewed labels and passed gates;
+`promotion.blockers` says why not. Logging the test split needs `--log-sealed-test`.
+
+```bash
+uv run mlflow ui --backend-store-uri sqlite:///mlflow.db --port 5000   # you start it
+uv run python -m huquqim_ml.cli compare-mlflow-runs RUN_A RUN_B --prefix coverage_at_
+```
 
 ### Copy results and clean up
 
