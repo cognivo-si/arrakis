@@ -202,6 +202,20 @@ def build_cases() -> dict[str, Any]:
             _expect("answer", 1),
         ),
         (
+            "claim-number-word-in-quote",
+            "a number the quote writes as a word supports the same digits",
+            _request(),
+            _reply(_claim("Kamida 1 oy oldin yozma ogohlantiriladi.", (P1, NOTICE))),
+            _expect("answer", 1),
+        ),
+        (
+            "claim-number-word-mismatch",
+            "a number word supports only its own value",
+            _request(),
+            _reply(_claim("Kamida 2 oy oldin yozma ogohlantiriladi.", (P1, NOTICE))),
+            _expect("limited", 0, {"unsupported_number": 1}),
+        ),
+        (
             "claim-certainty-uz",
             "a certainty word must be in the quote",
             _request(),

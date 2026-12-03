@@ -171,3 +171,26 @@ def test_numbers_in_a_cited_locator_and_words_in_the_quote_are_allowed() -> None
 
     assert result.dropped == {}
     assert len(result.claims) == 2
+
+
+@pytest.mark.parametrize(
+    ("quote_words", "claim", "kept"),
+    [
+        ("uch kun ichida", "3 kun ichida", True),
+        ("uchinchi shaxs", "3-shaxs", True),
+        ("o'n besh kun", "15 kun", True),
+        ("в течение трёх дней", "в течение 3 дней", True),
+        ("uchun beriladi", "3 marta beriladi", False),
+        ("uch kun ichida", "4 kun ichida", False),
+    ],
+)
+def test_number_words_in_a_quote_support_the_same_digits(
+    quote_words: str, claim: str, kept: bool
+) -> None:
+    request = copy.deepcopy(FIXTURE["request"])
+    request["passages"][0]["text"] += f" Qoida: {quote_words} amal qiladi."
+    reply = response(worded(claim, f"Qoida: {quote_words} amal qiladi"))
+
+    result = verify_response(cast(GenerateRequest, request), reply)
+
+    assert (len(result.claims) == 1) is kept

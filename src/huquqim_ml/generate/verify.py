@@ -300,11 +300,67 @@ def _added_certainty(text: str, citations: list[VerifiedCitation]) -> bool:
 
 
 def _numbers_supported(text: str, citations: list[VerifiedCitation]) -> bool:
-    """Every number in ``text`` appears in a quote or cited locator (1,5 and 1.5 are equal)."""
-    quoted = {
-        n.replace(",", ".") for c in citations for n in _NUMBER.findall(f"{c.quote} {c.locator}")
-    }
+    """Every number in ``text`` appears in a quote or cited locator, as digits or as a
+    number word ("uch kun" supports "3 kun"); 1,5 and 1.5 are equal."""
+    quoted: set[str] = set()
+    for citation in citations:
+        source = f"{citation.quote} {citation.locator}"
+        quoted |= {n.replace(",", ".") for n in _NUMBER.findall(source)}
+        quoted |= {str(value) for value in _number_words(source)}
     return all(n.replace(",", ".") in quoted for n in _NUMBER.findall(text))
+
+
+# Cardinal number words in Uzbek (Latin, Cyrillic) and Russian, with the endings laws use
+# ("uchta", "uchinchi", "трёх"). Matched as whole words on search-folded text.
+_UNITS = {
+    1: ("bir", "бир", "один", "одна", "одно", "одного", "одной", "одному", "одним"),
+    2: ("ikki", "икки", "два", "две", "двух", "двум"),
+    3: ("uch", "уч", "три", "трех", "трёх", "трем"),
+    4: ("to'rt", "тўрт", "четыре", "четырех", "четырёх"),
+    5: ("besh", "беш", "пять", "пяти"),
+    6: ("olti", "олти", "шесть", "шести"),
+    7: ("yetti", "етти", "семь", "семи"),
+    8: ("sakkiz", "саккиз", "восемь", "восьми"),
+    9: ("to'qqiz", "тўққиз", "девять", "девяти"),
+}
+_TENS = {
+    10: ("o'n", "ўн", "десять", "десяти"),
+    20: ("yigirma", "йигирма", "двадцать", "двадцати"),
+    30: ("o'ttiz", "ўттиз", "тридцать", "тридцати"),
+    40: ("qirq", "қирқ", "сорок", "сорока"),
+    50: ("ellik", "эллик", "пятьдесят", "пятидесяти"),
+    60: ("oltmish", "олтмиш", "шестьдесят", "шестидесяти"),
+    90: ("to'qson", "тўқсон", "девяносто"),
+    100: ("yuz", "юз", "сто", "ста"),
+}
+_TEENS = {
+    11: ("одиннадцать", "одиннадцати"),
+    12: ("двенадцать", "двенадцати"),
+    14: ("четырнадцать", "четырнадцати"),
+    15: ("пятнадцать", "пятнадцати"),
+}
+_WORD_VALUES = {
+    search_copy(word): value
+    for table in (_UNITS, _TENS, _TEENS)
+    for value, words in table.items()
+    for word in words
+}
+_SUFFIX = r"(?:ta|tasi|inchi|nchi|ncha)?"
+_NUMBER_WORD = re.compile(
+    r"(?<!\w)("
+    + "|".join(sorted(map(re.escape, _WORD_VALUES), key=len, reverse=True))
+    + r")"
+    + _SUFFIX
+    + r"(?!\w)"
+)
+
+
+def _number_words(text: str) -> set[int]:
+    """Values of number words in ``text``, plus tens followed by a unit ("o'n besh" = 15)."""
+    values = [_WORD_VALUES[m.group(1)] for m in _NUMBER_WORD.finditer(search_copy(text))]
+    found = set(values)
+    found |= {a + b for a, b in zip(values, values[1:], strict=False) if a % 10 == 0 and 0 < b < 10}
+    return found
 
 
 def _verify_follow_up(
