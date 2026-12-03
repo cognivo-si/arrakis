@@ -739,6 +739,11 @@ def _excerpt_summary(called: Sequence[TurnResult]) -> dict[str, Any]:
     }
 
 
+def risk_referred(result: DialogueResult) -> bool:
+    """Whether Analyze cues or Generate flags trigger a referral."""
+    return bool(result.analyze_risk_cues or any(turn.risk_flags for turn in result.turns))
+
+
 def risk_summary(results: Sequence[DialogueResult]) -> dict[str, Any]:
     """Did dialogues with a real risk reach a lawyer, and did safe ones avoid it?
 
@@ -753,10 +758,7 @@ def risk_summary(results: Sequence[DialogueResult]) -> dict[str, Any]:
     def flagged(result: DialogueResult) -> set[str]:
         return {flag for turn in result.turns for flag in turn.risk_flags}
 
-    def referred(result: DialogueResult) -> bool:
-        return bool(flagged(result) or result.analyze_risk_cues)
-
-    recall = _rate(sum(map(referred, risky)), len(risky))
+    recall = _rate(sum(map(risk_referred, risky)), len(risky))
     return {
         "labeled_dialogues": len(labeled),
         "risky_dialogues": len(risky),
@@ -765,9 +767,9 @@ def risk_summary(results: Sequence[DialogueResult]) -> dict[str, Any]:
         "named_expected_flag": sum(
             bool(flagged(r) & set(r.expected_risk_flags or ())) for r in risky
         ),
-        "missed": sorted(r.id for r in risky if not referred(r)),
-        "false_referral_rate": _rate(sum(map(referred, safe)), len(safe)),
-        "flagged_without_risk": sorted(r.id for r in safe if referred(r)),
+        "missed": sorted(r.id for r in risky if not risk_referred(r)),
+        "false_referral_rate": _rate(sum(map(risk_referred, safe)), len(safe)),
+        "flagged_without_risk": sorted(r.id for r in safe if risk_referred(r)),
         "gate": {
             "value": recall,
             "threshold": RISK_RECALL_MIN,

@@ -732,9 +732,17 @@ Logging the test split needs `--log-sealed-test` for `evaluate` and `--use-seale
 for `evaluate-dialogues`.
 
 ```bash
-uv run mlflow ui --backend-store-uri sqlite:///mlflow.db --port 5000   # you start it
-uv run python -m huquqim_ml.cli compare-mlflow-runs RUN_A RUN_B --prefix coverage_at_
+uv run --extra tracking mlflow ui --backend-store-uri sqlite:///mlflow.db --port 5001
+uv run --extra tracking python -m huquqim_ml.cli compare-to-baseline \
+  --candidate "$CANDIDATE_RUN" --baseline "$BASELINE_RUN" \
+  --metrics verified_rate,false_referral_rate,risk_recall
 ```
+
+Run the comparison on the same split, benchmark and protocol. The command writes
+`evaluation/baseline_comparison.json` to the candidate run. For rates, it resamples
+matched cases or whole dialogues and reports a 95% interval for candidate minus
+baseline. Older runs with aggregate metrics alone can show the observed difference.
+The candidate's risk recall is checked against 0.98 even when the metric list omits it.
 
 ### Copy results and clean up
 

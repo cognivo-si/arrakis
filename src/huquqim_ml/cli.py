@@ -10,6 +10,7 @@ python -m huquqim_ml.cli freeze-benchmark CORPUS CASES OUTPUT
 python -m huquqim_ml.cli evaluate CORPUS CASES OUTPUT [--retrieval-only]
 python -m huquqim_ml.cli evaluate-dialogues CORPUS DIALOGUES OUTPUT [--max-questions N]
 python -m huquqim_ml.cli compare-mlflow-runs RUN_ID RUN_ID [--prefix coverage_at_]
+python -m huquqim_ml.cli compare-to-baseline --candidate ID --baseline ID --metrics NAMES
 
 evaluate and evaluate-dialogues log to MLflow only with --mlflow (default experiment per
 command, see huquqim_ml.tracking.EXPERIMENTS) or --mlflow-experiment NAME.
@@ -34,16 +35,24 @@ from huquqim_ml.corpus import (
     verify_corpus,
 )
 from huquqim_ml.evaluation import evaluate, load_cases, source_revision, write_report
+from huquqim_ml.evaluation.baseline import (
+    COMPARISON_ITEMS_ARTIFACT,
+    COMPARISON_ITEMS_SCHEMA_VERSION,
+    case_comparison_items,
+    compare_to_baseline,
+    dialogue_comparison_items,
+)
 from huquqim_ml.evaluation.benchmark import freeze_benchmark, verify_benchmark
 from huquqim_ml.evaluation.dialogue import (
     DIALOGUE_REPORT_SCHEMA_VERSION,
+    DialogueRun,
     load_dialogues,
     load_procedure_cards,
     run_dialogues,
     write_dialogue_report,
 )
 from huquqim_ml.evaluation.report import REPORT_SCHEMA_VERSION
-from huquqim_ml.evaluation.run import JOURNEY_SCOPE_MODES
+from huquqim_ml.evaluation.run import JOURNEY_SCOPE_MODES, EvaluationRun
 from huquqim_ml.generate import (
     DEFAULT_SERVER,
     INTERVIEW_PROMPT_VERSION,
@@ -321,6 +330,12 @@ def main(argv: list[str] | None = None) -> None:
     compare.add_argument("--mlflow-tracking-uri", default=None)
     compare.add_argument("--prefix", default="", help="only metrics starting with this")
 
+    baseline = commands.add_parser("compare-to-baseline", help="score a run against its baseline")
+    baseline.add_argument("--candidate", required=True, help="candidate MLflow run ID")
+    baseline.add_argument("--baseline", required=True, help="baseline MLflow run ID")
+    baseline.add_argument("--metrics", required=True, help="comma-separated metric names")
+    baseline.add_argument("--mlflow-tracking-uri", default=None)
+
     freeze = commands.add_parser("freeze-benchmark", help="pin case and corpus digests")
     freeze.add_argument("corpus", type=Path)
     freeze.add_argument("cases", type=Path)
@@ -374,6 +389,18 @@ def main(argv: list[str] | None = None) -> None:
                 "MLFLOW_TRACKING_URI", DEFAULT_TRACKING_URI
             )
             result = compare_runs(uri, args.run_ids, args.prefix)
+        elif args.command == "compare-to-baseline":
+            uri = (
+                args.mlflow_tracking_uri
+                or os.environ.get("MLFLOW_TRACKING_URI")
+                or DEFAULT_TRACKING_URI
+            )
+            result = compare_to_baseline(
+                uri,
+                args.candidate,
+                args.baseline,
+                [name.strip() for name in args.metrics.split(",")],
+            )
         elif args.command == "freeze-benchmark":
             result = freeze_benchmark(args.corpus, args.cases, args.output)
         else:
@@ -483,7 +510,7 @@ def _evaluate_dialogues(args: argparse.Namespace) -> dict[str, Any]:
             f"prompt `{prompt}`, `{args.retriever}` retrieval. Results appear when it ends; "
             "the `progress.*` charts update every turn."
         )
-        report = _play_dialogues(args, dialogues, dialogues_sha256, cards, client, telemetry)
+        report, run = _play_dialogues(args, dialogues, dialogues_sha256, cards, client, telemetry)
         summary = report["summary"]
         mlflow_run.add_data(
             vector_manifest_sha256=report["lineage"]["retrieval"].get("vector_manifest_sha256")
@@ -495,6 +522,14 @@ def _evaluate_dialogues(args: argparse.Namespace) -> dict[str, Any]:
         )
         mlflow_run.describe(_describe_dialogues(args, prompt, summary, validation))
         mlflow_run.log_artifact(args.output / "report.json", "evaluation")
+        if mlflow_run.run_id:
+            mlflow_run.log_dict(
+                {
+                    "schema_version": COMPARISON_ITEMS_SCHEMA_VERSION,
+                    "items": dialogue_comparison_items(run.results),
+                },
+                COMPARISON_ITEMS_ARTIFACT,
+            )
     telemetry.flush()
     # Printed only, never written into report.json, so the report stays reproducible.
     return report | ({"mlflow_run_id": mlflow_run.run_id} if mlflow_run.run_id else {})
@@ -579,7 +614,7 @@ def _play_dialogues(
     cards: Any,
     client: ChatClient,
     telemetry: Telemetry,
-) -> dict[str, Any]:
+) -> tuple[dict[str, Any], DialogueRun]:
     run = run_dialogues(
         args.corpus,
         dialogues,
@@ -631,7 +666,7 @@ def _play_dialogues(
         "evaluator_platform": platform.platform(),
         "serving_hardware": args.hardware,
     }
-    return write_dialogue_report(args.output, run, lineage)
+    return write_dialogue_report(args.output, run, lineage), run
 
 
 def _evaluate(args: argparse.Namespace) -> dict[str, Any]:
@@ -704,6 +739,14 @@ def _evaluate(args: argparse.Namespace) -> dict[str, Any]:
         validation = mlflow_run.record_validation(report["summary"].get("gates"))
         mlflow_run.describe(_describe_evaluation(args, coverage, validation))
         mlflow_run.log_artifact(args.output / "report.json", "evaluation")
+        if mlflow_run.run_id:
+            mlflow_run.log_dict(
+                {
+                    "schema_version": COMPARISON_ITEMS_SCHEMA_VERSION,
+                    "items": case_comparison_items(run.results, retrieval_only=args.retrieval_only),
+                },
+                COMPARISON_ITEMS_ARTIFACT,
+            )
     return report | ({"mlflow_run_id": mlflow_run.run_id} if mlflow_run.run_id else {})
 
 
@@ -741,7 +784,7 @@ def _describe_evaluation(
     )
 
 
-def _run_evaluation(args: argparse.Namespace) -> tuple[dict[str, Any], Any]:
+def _run_evaluation(args: argparse.Namespace) -> tuple[dict[str, Any], EvaluationRun]:
     check_new_output(args.output)
     cases, cases_sha256 = load_cases(args.cases)
     if (args.benchmark is None) != (args.split is None):
