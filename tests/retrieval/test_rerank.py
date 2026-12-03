@@ -67,8 +67,12 @@ def test_evaluation_scores_coverage_on_the_reranked_order(corpus: Path) -> None:
         }
     ]
     plain = evaluate(corpus, cases, top_k=1)  # type: ignore[arg-type]
-    reranked = evaluate(  # type: ignore[arg-type]
-        corpus, cases, top_k=1, reranker=KeywordReranker("oyda"), rerank_depth=5
+    reranked = evaluate(
+        corpus,
+        cases,  # type: ignore[arg-type]
+        top_k=1,
+        reranker=KeywordReranker("oyda"),
+        rerank_depth=5,
     )
 
     assert plain.results[0].retrieved == [LEAVE]

@@ -519,6 +519,7 @@ def test_a_cli_dialogue_run_reads_well_in_the_ui_and_leaks_nothing(
     assert run.data.metrics["verified_rate"] == 0.5
     assert run.data.metrics["gate_passed"] == 0.0
     assert run.data.metrics["progress.turns"] == 2
+    assert run.inputs is not None
     (dataset,) = run.inputs.dataset_inputs
     assert dataset.dataset.name == "dialogues-smoke.jsonl"
     for path in root.rglob("*"):
@@ -601,9 +602,13 @@ def test_mlflow_flag_picks_the_comparison_experiment(
     from huquqim_ml import cli
 
     seen: list[str | None] = []
-    monkeypatch.setattr(
-        cli.Telemetry, "start", classmethod(lambda cls, name, uri=None: seen.append(name) or cls())
-    )
+
+    def start(cls: type[Telemetry], name: str | None, uri: str | None = None) -> Telemetry:
+        seen.append(name)
+        return cls()
+
+    monkeypatch.setattr(cli, "Telemetry", Telemetry)
+    monkeypatch.setattr(Telemetry, "start", classmethod(start))
     (tmp_path / "manifest.json").write_text("{}", encoding="utf-8")
     args = ["evaluate", str(tmp_path), str(tmp_path / "c.jsonl"), str(tmp_path / "out")]
 

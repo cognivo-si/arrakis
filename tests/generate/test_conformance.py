@@ -1,4 +1,5 @@
 from pathlib import Path
+from typing import Any
 
 import pytest
 
@@ -11,12 +12,12 @@ CASES = build_cases()
 
 
 @pytest.mark.parametrize("case", CASES["cases"], ids=lambda case: case["id"])
-def test_the_python_verifier_gives_each_expected_verdict(case: dict) -> None:
+def test_the_python_verifier_gives_each_expected_verdict(case: dict[str, Any]) -> None:
     assert check(case) == case["expected"]
 
 
 @pytest.mark.parametrize("case", CASES["excerpt_cases"], ids=lambda case: case["id"])
-def test_each_excerpt_case_holds(case: dict) -> None:
+def test_each_excerpt_case_holds(case: dict[str, Any]) -> None:
     piece = excerpt(case["text"], case["focus"], case["limit"])
     assert piece == case["expected"] and piece in case["text"] and len(piece) <= case["limit"]
 
