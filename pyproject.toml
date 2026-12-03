@@ -16,6 +16,9 @@ dependencies = [
 [project.optional-dependencies]
 parquet = ["pyarrow>=26.0.1"]
 dense = ["numpy", "torch==2.9.1", "sentence-transformers==5.1.2", "transformers==4.57.6"]
+tracking = [
+    "mlflow>=3.18,<4",
+]
 
 [tool.uv.sources]
 torch = [

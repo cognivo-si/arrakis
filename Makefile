@@ -1,7 +1,7 @@
 .PHONY: install lint format typecheck test check
 
 install:
-	uv sync --locked --extra parquet --group dev
+	uv sync --locked --extra parquet --extra tracking --group dev
 
 lint:
 	uv run --locked ruff check .
