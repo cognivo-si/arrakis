@@ -8,6 +8,7 @@ python -m huquqim_ml.cli analyze CORPUS REQUEST.json [--analyzer NAME]
 python -m huquqim_ml.cli ask CORPUS QUESTION [--base-url URL] [--model NAME]
 python -m huquqim_ml.cli freeze-benchmark CORPUS CASES OUTPUT
 python -m huquqim_ml.cli evaluate CORPUS CASES OUTPUT [--retrieval-only]
+python -m huquqim_ml.cli evaluate-dialogues CORPUS DIALOGUES OUTPUT [--max-questions N]
 """
 
 import argparse
@@ -28,9 +29,11 @@ from huquqim_ml.corpus import (
 )
 from huquqim_ml.evaluation import evaluate, load_cases, source_revision, write_report
 from huquqim_ml.evaluation.benchmark import freeze_benchmark, verify_benchmark
+from huquqim_ml.evaluation.dialogue import load_dialogues, run_dialogues, write_dialogue_report
 from huquqim_ml.evaluation.run import JOURNEY_SCOPE_MODES
 from huquqim_ml.generate import (
     DEFAULT_SERVER,
+    INTERVIEW_PROMPT_VERSION,
     PROMPT_VERSION,
     SERVER_PRESETS,
     ChatClient,
@@ -143,6 +146,25 @@ def main(argv: list[str] | None = None) -> None:
     evaluation.add_argument("--split", choices=("dev", "test"))
     evaluation.add_argument("--hardware", help="serving hardware description for benchmark lineage")
 
+    dialogues = commands.add_parser(
+        "evaluate-dialogues", help="play scripted interview dialogues against a model"
+    )
+    dialogues.add_argument("corpus", type=Path)
+    dialogues.add_argument("dialogues", type=Path, help="JSON Lines of scripted dialogues")
+    dialogues.add_argument("output", type=Path, help="new report directory")
+    dialogues.add_argument("--max-questions", type=int, default=3)
+    dialogues.add_argument("--top-k", type=int, default=DEFAULT_TOP_K)
+    dialogues.add_argument("--analyzer", choices=ANALYZERS, default=DEFAULT_ANALYZER)
+    dialogues.add_argument("--retriever", choices=RETRIEVERS, default="bm25")
+    dialogues.add_argument("--vectors", type=Path, help="corpus vector directory")
+    dialogues.add_argument("--dense-model-dir", type=Path)
+    dialogues.add_argument("--dense-device", default="cpu")
+    dialogues.add_argument("--base-url", default="http://localhost:1234/v1")
+    dialogues.add_argument("--model", default="qwen/qwen3.5-9b")
+    dialogues.add_argument("--server", choices=sorted(SERVER_PRESETS), default=DEFAULT_SERVER)
+    dialogues.add_argument("--timeout", type=float, default=180.0)
+    dialogues.add_argument("--hardware", help="serving hardware description for lineage")
+
     freeze = commands.add_parser("freeze-benchmark", help="pin case and corpus digests")
     freeze.add_argument("corpus", type=Path)
     freeze.add_argument("cases", type=Path)
@@ -187,6 +209,8 @@ def main(argv: list[str] | None = None) -> None:
             result = _ask(args)
         elif args.command == "evaluate":
             result = _evaluate(args)
+        elif args.command == "evaluate-dialogues":
+            result = _evaluate_dialogues(args)
         elif args.command == "freeze-benchmark":
             result = freeze_benchmark(args.corpus, args.cases, args.output)
         else:
@@ -234,6 +258,48 @@ def _ask(args: argparse.Namespace) -> dict[str, Any]:
         "seconds": result.seconds,
         "corpus_manifest_sha256": index.corpus_manifest_sha256,
     }
+
+
+def _evaluate_dialogues(args: argparse.Namespace) -> dict[str, Any]:
+    dialogues, dialogues_sha256 = load_dialogues(args.dialogues)
+    client = ChatClient(args.base_url, args.model, args.timeout, server=args.server)
+    run = run_dialogues(
+        args.corpus,
+        dialogues,
+        client,
+        max_questions=args.max_questions,
+        top_k=args.top_k,
+        analyzer=args.analyzer,
+        retriever=args.retriever,
+        vectors=args.vectors,
+        model_dir=args.dense_model_dir,
+        dense_device=args.dense_device,
+    )
+    retrieval: dict[str, Any] = {
+        "method": args.retriever,
+        "analyzer": args.analyzer,
+        "top_k": args.top_k,
+    }
+    if args.retriever != "bm25":
+        retrieval.update(
+            model=BGE_MODEL,
+            model_revision=BGE_SPEC.revision,
+            device=args.dense_device,
+            vector_manifest_sha256=run.vector_manifest_sha256,
+        )
+    lineage = {
+        "source": source_revision(Path(__file__).resolve().parent),
+        "corpus_manifest_sha256": run.corpus_manifest_sha256,
+        "dialogues_file": args.dialogues.name,
+        "dialogues_sha256": dialogues_sha256,
+        "retrieval": retrieval,
+        "model": client.model,
+        "server": client.server,
+        "prompt_version": INTERVIEW_PROMPT_VERSION,
+        "evaluator_platform": platform.platform(),
+        "serving_hardware": args.hardware,
+    }
+    return write_dialogue_report(args.output, run, lineage)
 
 
 def _evaluate(args: argparse.Namespace) -> dict[str, Any]:
