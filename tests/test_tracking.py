@@ -3,17 +3,19 @@
 import hashlib
 import json
 import logging
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
 
+import httpx
 import pytest
 
 from huquqim_ml.cli import main
 from huquqim_ml.corpus import prepare_corpus
 from huquqim_ml.evaluation.dialogue import Dialogue, failure_stage, run_dialogues
 from huquqim_ml.generate import Completion
+from huquqim_ml.generate.client import llm_metadata
 from huquqim_ml.retrieval.dense import BGE_WEIGHTS_SHA256, BgeEncoder, bge_configuration
 from huquqim_ml.tracking import (
     EXPERIMENTS,
@@ -25,6 +27,7 @@ from huquqim_ml.tracking import (
     coverage_metrics,
     training_run,
     validation_report,
+    weights_sha256,
 )
 from tests.factories import article, snapshot
 
@@ -500,11 +503,15 @@ def test_a_cli_dialogue_run_reads_well_in_the_ui_and_leaks_nothing(
     dialogues.write_text(json.dumps(dialogue()) + "\n", encoding="utf-8")
     model = ScriptedModel([reply(follow_up=True), reply(follow_up=True)])
     monkeypatch.setattr(cli, "ChatClient", lambda *args, **kwargs: model)
+    monkeypatch.setattr(cli, "llm_metadata", lambda *_: ("Q4_K_M", "gguf"))
+    weights = tmp_path / "model.gguf"
+    weights.write_bytes(b"synthetic weights")
     uri = f"sqlite:///{root / 'mlflow.db'}"
 
     main(
         ["evaluate-dialogues", str(corpus), str(dialogues), str(tmp_path / "out"), "--mlflow"]
         + ["--mlflow-tracking-uri", uri]
+        + ["--hypothesis", "Depth 30 improves evidence coverage", "--llm-weights", str(weights)]
     )
 
     run_id = json.loads(capsys.readouterr().out)["mlflow_run_id"]
@@ -513,7 +520,15 @@ def test_a_cli_dialogue_run_reads_well_in_the_ui_and_leaks_nothing(
     run = mlflow.MlflowClient(tracking_uri=uri).get_run(run_id)
     assert run.info.run_name == "dialogues-bm25-qwen3.5-9b-generate-v3.2"
     description = run.data.tags["mlflow.note.content"]
-    assert description.startswith("### Interview dialogues: gate ")
+    assert description.startswith("**Hypothesis:** Depth 30 improves evidence coverage\n\n")
+    assert run.data.tags["run.hypothesis"] == "Depth 30 improves evidence coverage"
+    digest = hashlib.sha256(b"synthetic weights").hexdigest()
+    assert run.data.tags["llm.weights_sha256"] == digest
+    assert run.data.tags["llm.quantization"] == "Q4_K_M"
+    assert run.data.tags["llm.format"] == "gguf"
+    manifest = mlflow.artifacts.load_dict(f"runs:/{run_id}/lineage/manifest.json")
+    assert manifest["hypothesis"] == "Depth 30 improves evidence coverage"
+    assert manifest["llm"] == {"weights_sha256": digest, "quantization": "Q4_K_M", "format": "gguf"}
     assert "| Follow-up questions whose law quote verified | 1 / 2 (50%) | ≥ 90% |" in description
     assert run.data.tags["mlflow.source.name"] == "huquqim_ml.cli"
     assert run.data.metrics["verified_rate"] == 0.5
@@ -582,6 +597,7 @@ def test_contract_identity_and_blockers() -> None:
         split="dev",
         labels="reviewed",
         environment={"lockfile_sha256": "c" * 64},
+        hypothesis="Dense retrieval increases coverage",
     )
 
     assert base.blockers == ()
@@ -594,6 +610,83 @@ def test_contract_identity_and_blockers() -> None:
     dirty = RunContract(**{**base.__dict__, "source": {"commit": None, "dirty": True}})
     assert dirty.blockers == ("unknown_commit", "dirty_tree")
     assert RunContract(**{**base.__dict__, "labels": "mixed"}).blockers == ("unreviewed_labels",)
+    assert replace(base, hypothesis=None).blockers == ("missing_hypothesis",)
+    llm = replace(base, llm={"weights_sha256": "unknown"})
+    assert llm.blockers == ("unknown_llm_weights",)
+    known = replace(llm, llm={"weights_sha256": "b" * 64})
+    assert known.blockers == ()
+    assert known.identity != replace(known, llm={"weights_sha256": "c" * 64}).identity
+    assert known.identity != replace(known, hypothesis="A different hypothesis").identity
+
+
+@pytest.mark.parametrize("hypothesis", ["a\nb", "a\rb", "a\u2028b", "x" * 301, " "])
+@pytest.mark.parametrize("command", ["evaluate", "evaluate-dialogues"])
+def test_hypothesis_rejects_invalid_input(command: str, hypothesis: str) -> None:
+    with pytest.raises(SystemExit) as exit_info:
+        main([command, "corpus", "input", "output", "--hypothesis", hypothesis])
+    assert exit_info.value.code == 2
+
+
+def test_hashing_weight_directories_uses_relative_paths_and_contents(tmp_path: Path) -> None:
+    first, second = tmp_path / "first", tmp_path / "second"
+    for directory, filenames in ((first, ("a", "b")), (second, ("b", "a"))):
+        directory.mkdir()
+        for filename in filenames:
+            (directory / filename).write_text(filename)
+    assert weights_sha256(first) == weights_sha256(second)
+    (second / "a").rename(second / "renamed")
+    assert weights_sha256(first) != weights_sha256(second)
+    (first / "a").write_text("changed")
+    assert weights_sha256(first) != weights_sha256(second)
+    with pytest.raises(ValueError, match="weights"):
+        weights_sha256(tmp_path / "missing")
+
+
+def test_llm_metadata_reads_native_lm_studio_fields(monkeypatch: pytest.MonkeyPatch) -> None:
+    requests: list[str] = []
+
+    def get(url: str, **kwargs: Any) -> httpx.Response:
+        requests.append(url)
+        assert kwargs["headers"]["Authorization"] == "Bearer synthetic"
+        return httpx.Response(
+            200,
+            json={
+                "models": [
+                    {
+                        "type": "llm",
+                        "key": "catalog/model",
+                        "loaded_instances": [{"id": "loaded-model"}],
+                        "quantization": {"name": "Q4_K_M"},
+                        "format": "gguf",
+                    }
+                ]
+            },
+            request=httpx.Request("GET", url),
+        )
+
+    monkeypatch.setenv("LM_API_TOKEN", "synthetic")
+    monkeypatch.setattr(httpx, "get", get)
+    assert llm_metadata("http://localhost:1234/v1", "loaded-model", "lmstudio") == (
+        "Q4_K_M",
+        "gguf",
+    )
+    assert llm_metadata("http://localhost:1234/v1", "unknown-model", "lmstudio") == (
+        "unknown",
+        "unknown",
+    )
+    assert llm_metadata("http://localhost:1234/v1", "loaded-model", "generic") == (
+        "unknown",
+        "unknown",
+    )
+    assert requests == ["http://localhost:1234/api/v1/models"] * 2
+
+
+def test_llm_metadata_unavailable_is_unknown(monkeypatch: pytest.MonkeyPatch) -> None:
+    def unavailable(url: str, **kwargs: Any) -> httpx.Response:
+        raise httpx.ConnectError("offline", request=httpx.Request("GET", url))
+
+    monkeypatch.setattr(httpx, "get", unavailable)
+    assert llm_metadata("http://localhost:1234/v1", "model", "lmstudio") == ("unknown", "unknown")
 
 
 def test_mlflow_flag_picks_the_comparison_experiment(

@@ -55,6 +55,7 @@ from huquqim_ml.generate import (
     generate,
     read_provisions,
 )
+from huquqim_ml.generate.client import llm_metadata
 from huquqim_ml.generate.verify import VERIFIER_VERSION
 from huquqim_ml.retrieval import ANALYZERS, DEFAULT_ANALYZER, DEFAULT_TOP_K, Bm25Index
 from huquqim_ml.retrieval.bm25 import BM25_VERSION, runtime_retrieval_revision
@@ -85,6 +86,8 @@ from huquqim_ml.tracking import (
     coverage_metrics,
     file_sha256,
     flatten_metrics,
+    validate_hypothesis,
+    weights_sha256,
 )
 
 
@@ -100,6 +103,22 @@ def _add_tracking_arguments(parser: argparse.ArgumentParser) -> None:
         help=f"MLflow store; default $MLFLOW_TRACKING_URI or {DEFAULT_TRACKING_URI}",
     )
     parser.add_argument("--mlflow-run-name", help="MLflow run name")
+    parser.add_argument(
+        "--hypothesis",
+        type=validate_hypothesis,
+        help="one-line experiment hypothesis for MLflow (no personal or case data)",
+    )
+    parser.add_argument("--llm-weights", type=Path, help="file or directory of the LLM weights")
+
+
+def _llm_identity(args: argparse.Namespace, telemetry: Telemetry) -> dict[str, str]:
+    weights = "unknown" if args.llm_weights is None else weights_sha256(args.llm_weights)
+    quantization, model_format = (
+        llm_metadata(args.base_url, args.model, args.server)
+        if telemetry.enabled
+        else ("unknown", "unknown")
+    )
+    return {"weights_sha256": weights, "quantization": quantization, "format": model_format}
 
 
 def _add_rerank_arguments(parser: argparse.ArgumentParser) -> None:
@@ -448,6 +467,8 @@ def _evaluate_dialogues(args: argparse.Namespace) -> dict[str, Any]:
         split=args.split,
         labels=_labels(dialogues),
         protocol=f"dialogue-report-v{DIALOGUE_REPORT_SCHEMA_VERSION}",
+        hypothesis=args.hypothesis,
+        llm=_llm_identity(args, telemetry),
     )
     prompt = PLAN_PROMPT_VERSION if args.plan else INTERVIEW_PROMPT_VERSION
     name = args.mlflow_run_name or (
@@ -615,6 +636,8 @@ def _play_dialogues(
 
 def _evaluate(args: argparse.Namespace) -> dict[str, Any]:
     _check_corpus(args.corpus)
+    if args.retrieval_only and args.llm_weights is not None:
+        raise ValueError("--llm-weights requires an evaluation that uses an LLM")
     experiment = _experiment(args, "retrieval" if args.retrieval_only else "answer")
     if experiment and args.split == "test" and not args.log_sealed_test:
         raise ValueError(
@@ -658,6 +681,8 @@ def _evaluate(args: argparse.Namespace) -> dict[str, Any]:
         split=args.split or "unsplit",
         labels=_labels(cases),
         protocol=f"benchmark-report-v{REPORT_SCHEMA_VERSION}",
+        hypothesis=args.hypothesis,
+        llm=None if args.retrieval_only else _llm_identity(args, telemetry),
     )
     with telemetry.run(name, contract) as mlflow_run:
         mlflow_run.log_dataset(args.cases.name, cases_sha256, "evaluation")

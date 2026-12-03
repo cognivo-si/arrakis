@@ -21,7 +21,8 @@ gets searchable tags for all of these, a ``run.identity`` fingerprint of code + 
 configuration + environment, and a ``lineage/manifest.json`` artifact. Gates from the
 evaluation report become ``evaluation/validation_report.json`` and a fail-closed
 ``validation.status``; ``promotion.eligible`` is true only for a clean commit, reviewed
-labels and passed gates. MLflow records evidence; it never promotes or deploys anything.
+labels, required run metadata and passed gates. MLflow records evidence; it never promotes
+or deploys anything.
 """
 
 import hashlib
@@ -34,6 +35,7 @@ import time
 from collections.abc import Callable, Iterator, Mapping, Sequence
 from contextlib import contextmanager
 from dataclasses import dataclass, field
+from html import escape
 from importlib import import_module
 from importlib.metadata import PackageNotFoundError, version
 from pathlib import Path
@@ -266,6 +268,9 @@ class _MlflowRun(Run):
         self.set_tags({f"data.{key}": value for key, value in known.items()})
 
     def describe(self, markdown: str) -> None:
+        if self.contract.hypothesis is not None:
+            hypothesis = escape(self.contract.hypothesis).replace("[", r"\[")
+            markdown = f"**Hypothesis:** {hypothesis}\n\n{markdown}"
         text = markdown[:5000]
         self._telemetry.guard(lambda: self._telemetry.mlflow.set_tag("mlflow.note.content", text))
 
@@ -417,6 +422,8 @@ class Telemetry:
         handle = _MlflowRun(self, active.info.run_id, contract)
         handle.log_params(contract.config)
         handle.log_dict(contract.resolved_config, "config/resolved_config.json")
+        if contract.hypothesis is not None:
+            handle.describe("")
         status = "FINISHED"
         try:
             yield handle
@@ -473,6 +480,39 @@ def file_sha256(path: Path) -> str | None:
         return hashlib.file_digest(handle, "sha256").hexdigest()
 
 
+def weights_sha256(path: Path) -> str:
+    """Hash a weights file or a nonempty tree of (relative filename, file digest) pairs."""
+
+    def required_digest(file: Path) -> str:
+        digest = file_sha256(file)
+        if digest is None:
+            raise ValueError("LLM weights must contain regular files")
+        return digest
+
+    if path.is_file():
+        return required_digest(path)
+    if not path.is_dir():
+        raise ValueError("LLM weights path must be a file or a nonempty directory")
+
+    def fail(error: OSError) -> None:
+        raise error
+
+    entries = []
+    for directory, _, files in path.walk(on_error=fail):
+        for name in files:
+            file = directory / name
+            entries.append((file.relative_to(path).as_posix(), required_digest(file)))
+    if not entries:
+        raise ValueError("LLM weights directory is empty")
+    return fingerprint(sorted(entries))
+
+
+def validate_hypothesis(text: str) -> str:
+    if len(text) > 300 or text.splitlines() != [text] or not text.strip():
+        raise ValueError("hypothesis must be one nonempty line of at most 300 characters")
+    return text.strip()
+
+
 def environment(repository: Path) -> dict[str, str | None]:
     """Interpreter, platform, ``uv.lock`` digest and key package versions; no host or user."""
     lockfile = next(
@@ -519,6 +559,12 @@ class RunContract:
     environment: Mapping[str, str | None]
     protocol: str | None = None
     seed: int | None = None
+    hypothesis: str | None = None
+    llm: Mapping[str, str] | None = None
+
+    def __post_init__(self) -> None:
+        if self.hypothesis is not None:
+            object.__setattr__(self, "hypothesis", validate_hypothesis(self.hypothesis))
 
     @classmethod
     def create(
@@ -532,6 +578,8 @@ class RunContract:
         labels: str,
         protocol: str | None = None,
         seed: int | None = None,
+        hypothesis: str | None = None,
+        llm: Mapping[str, str] | None = None,
     ) -> "RunContract":
         from huquqim_ml.evaluation.report import source_revision
 
@@ -545,6 +593,8 @@ class RunContract:
             environment=environment(repository),
             protocol=protocol,
             seed=seed,
+            hypothesis=hypothesis,
+            llm=llm,
         )
 
     @property
@@ -564,6 +614,8 @@ class RunContract:
                 "data": _digests(self.data),
                 "config_sha256": self.config_sha256,
                 "lockfile_sha256": self.environment.get("lockfile_sha256"),
+                **({"hypothesis": self.hypothesis} if self.hypothesis is not None else {}),
+                **({"llm": dict(self.llm)} if self.llm is not None else {}),
             }
         )
 
@@ -577,6 +629,13 @@ class RunContract:
             reasons.append("dirty_tree")
         if self.labels != "reviewed":
             reasons.append("unreviewed_labels")
+        if not reasons:
+            if self.hypothesis is None:
+                reasons.append("missing_hypothesis")
+            if self.llm is not None and not re.fullmatch(
+                r"[0-9a-f]{64}", self.llm.get("weights_sha256", "")
+            ):
+                reasons.append("unknown_llm_weights")
         return tuple(reasons)
 
     def tags(self) -> dict[str, str]:
@@ -598,6 +657,10 @@ class RunContract:
             tags["evaluation.protocol"] = self.protocol
         if self.seed is not None:
             tags["seed"] = str(self.seed)
+        if self.hypothesis is not None:
+            tags["run.hypothesis"] = self.hypothesis
+        if self.llm is not None:
+            tags.update({f"llm.{key}": value for key, value in self.llm.items()})
         return tags | {f"data.{key}": value for key, value in _digests(self.data).items()}
 
     def manifest(self, extra_data: Mapping[str, str] | None = None) -> dict[str, Any]:
@@ -613,6 +676,8 @@ class RunContract:
             "labels": self.labels,
             "evaluation_protocol": self.protocol,
             "seed": self.seed,
+            "hypothesis": self.hypothesis,
+            "llm": None if self.llm is None else dict(self.llm),
             "config_sha256": self.config_sha256,
             "environment": dict(self.environment),
             "promotion_blockers": list(self.blockers),
@@ -664,6 +729,7 @@ def training_run(
     split: str = "dev",
     reviewed_labels: bool = False,
     output: Path | None = None,
+    hypothesis: str | None = None,
 ) -> Iterator["TrainingLog"]:
     """An MLflow run for one fine-tuning configuration, with lineage recorded up front.
 
@@ -686,6 +752,7 @@ def training_run(
         split=split,
         labels="reviewed" if reviewed_labels else "unreviewed",
         seed=seed,
+        hypothesis=hypothesis,
     )
     if output is not None:
         output.mkdir(parents=True, exist_ok=True)
