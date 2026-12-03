@@ -267,8 +267,10 @@ base URL (including `/v1`), `HUQUQIM_MODEL` to its served model name, and
 `HUQUQIM_MODEL_REVISION` to the pinned weights revision. `HUQUQIM_MODEL_SERVER`
 defaults to `vllm`. Then use the Uvicorn command in the Analyze section.
 
-Go supplies the passages and verifies every returned citation. Responses include
-`model_revision` in the JSON and `X-Prompt-Version` in the headers. Empty evidence
+Go supplies the passages and decides the public outcome. Python applies verifier-v2
+to the model reply before returning verified claims, follow-ups, and plan steps.
+Responses include `model_revision` in the JSON and `X-Prompt-Version` and
+`X-Verifier-Version` in the headers. Empty evidence
 returns an abstention without a model call. Malformed model output also returns
 an abstention. The endpoint admits two concurrent requests per process, accepts
 bodies up to 1 MiB, and caps the end-to-end budget at 8 seconds. Go can pass a

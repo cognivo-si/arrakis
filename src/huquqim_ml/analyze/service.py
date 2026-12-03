@@ -10,6 +10,7 @@ from huquqim_ml.analyze.topics import classify
 from huquqim_ml.analyze.turns import retrieval_journey
 from huquqim_ml.contracts import definition
 from huquqim_ml.retrieval import Bm25Index
+from huquqim_ml.retrieval.pipeline import Retriever
 from huquqim_ml.retrieval.release import ReleaseIndex
 from huquqim_ml.retrieval.scopes import JourneyScopeUnavailable
 
@@ -33,12 +34,18 @@ class TextAnalysis(TypedDict):
 
 
 def analyze_text(
-    question: str, history: list[dict[str, str]], supplied_fields: set[str]
+    question: str,
+    history: list[dict[str, str]],
+    supplied_fields: set[str],
+    *,
+    journey: str | None,
 ) -> TextAnalysis:
-    """Predict labels from request inputs, independently of candidate retrieval."""
-    journey, domain = classify(question, history)
+    """Attach the chosen search scope to the independently classified domain and mentions."""
+    _, domain = classify(question, history)
     return TextAnalysis(
-        journey=journey, domain=domain, mentions=extract_mentions(question, supplied_fields)
+        journey=journey or "other",
+        domain=domain,
+        mentions=extract_mentions(question, supplied_fields),
     )
 
 
@@ -87,13 +94,14 @@ def analyze(
         raise ReleaseUnavailable("RELEASE_UNAVAILABLE: index does not serve the requested release")
 
     question = request["question"]
+    # Routing reads only the latest question, so an earlier answer cannot switch the journey.
+    journey = retrieval_journey(question, request["locale"])
     analysis = analyze_text(
         question,
         request.get("history", []),
         {fact["field"] for fact in request["facts"]},
+        journey=journey,
     )
-    # Routing reads only the latest question, so an earlier answer cannot switch the journey.
-    journey = retrieval_journey(question, request["locale"])
     query = search_query(question, request.get("search_context"))
     # Draft 7 accepts integral JSON numbers such as 2.0 for an integer field.
     top_k = int(request.get("top_k", 10))
@@ -101,8 +109,8 @@ def analyze(
         if isinstance(index, ReleaseIndex):
             hits = index.search(query, top_k, checkpoint=checkpoint, journey=journey)
         else:
-            hits = index.search(
-                query, top_k, round_scores=False, checkpoint=checkpoint, journey=journey
+            hits = Retriever(index).search(
+                query, top_k=top_k, checkpoint=checkpoint, journey=journey
             )
     except JourneyScopeUnavailable:
         hits = []

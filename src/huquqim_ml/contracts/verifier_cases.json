@@ -883,7 +883,7 @@
     "follow_up_dropped": null,
     "follow_up_kept": false,
     "invalid": null,
-    "kept_claims": 0,
+    "kept_claims": 1,
     "outcome": "professional_help",
     "plan_dropped": {},
     "plan_steps_kept": null
@@ -1501,7 +1501,7 @@
     "follow_up_dropped": null,
     "follow_up_kept": true,
     "invalid": null,
-    "kept_claims": 0,
+    "kept_claims": 1,
     "outcome": "professional_help",
     "plan_dropped": {},
     "plan_steps_kept": null

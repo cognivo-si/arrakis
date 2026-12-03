@@ -2,13 +2,12 @@
 
 import re
 from collections.abc import Sequence
+from functools import partial
 
+from huquqim_ml.analyze.patterns import words
 from huquqim_ml.common.text import search_copy
 
-
-def _words(*alternatives: str) -> re.Pattern[str]:
-    return re.compile(r"\b(?:" + "|".join(alternatives) + r")\b")
-
+_words = partial(words, flags=re.NOFLAG)
 
 # Use the input text in any supported script. The requested answer locale may differ.
 _CUES = {

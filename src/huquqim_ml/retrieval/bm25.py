@@ -9,7 +9,7 @@ import json
 import math
 import re
 from collections import Counter
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass
 from hashlib import sha256
 from pathlib import Path
@@ -114,6 +114,10 @@ class Bm25Index:
                 row["provision_version_id"]: row["source_language"] for row in provisions
             },
         )
+
+    @property
+    def provision_ids(self) -> Iterable[str]:
+        return self._terms.keys()
 
     def _analyze(self, text: str, *, transliterate: bool) -> list[str]:
         return [self._term(token) for token in tokenize(text, transliterate=transliterate)]

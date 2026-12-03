@@ -149,7 +149,11 @@ def test_serves_contract_and_reports_loaded_release(
 
         assert await exchange(app, path="/readyz") == (
             200,
-            {"releases": [{"release_id": RELEASE, "retrieval_revision": index.revision}]},
+            {
+                "setup_version": "unregistered",
+                "setup_sha256": "unregistered",
+                "releases": [{"release_id": RELEASE, "retrieval_revision": index.revision}],
+            },
         )
 
     asyncio.run(run())
@@ -341,3 +345,53 @@ def test_unexpected_failure_logs_only_the_error_code(
     assert event["status"] == 500 and event["error_code"] == "INTERNAL_ERROR"
     assert event["candidate_count"] is None
     assert "sensitive exception detail" not in caplog.text
+
+
+@pytest.mark.parametrize("value", ["0", "60001", "abc", "8.5"])
+def test_env_rejects_bad_generate_timeout(
+    index_directory: Path, monkeypatch: pytest.MonkeyPatch, value: str
+) -> None:
+    monkeypatch.setenv("HUQUQIM_INDEX_DIR", str(index_directory))
+    monkeypatch.setenv("HUQUQIM_RELEASE_ID", RELEASE)
+    monkeypatch.setenv("HUQUQIM_SERVICE_TOKEN", TOKEN)
+    monkeypatch.setenv("HUQUQIM_GENERATE_TIMEOUT_MS", value)
+    with pytest.raises(ValueError, match="(?i)generate timeout"):
+        serve.create_app_from_env()
+
+
+def test_env_accepts_longer_generate_timeout(
+    index_directory: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("HUQUQIM_INDEX_DIR", str(index_directory))
+    monkeypatch.setenv("HUQUQIM_RELEASE_ID", RELEASE)
+    monkeypatch.setenv("HUQUQIM_SERVICE_TOKEN", TOKEN)
+    monkeypatch.setenv("HUQUQIM_GENERATE_TIMEOUT_MS", "60000")
+    assert serve.create_app_from_env() is not None
+
+
+@pytest.mark.parametrize("value", ["0", "5001", "x"])
+def test_env_rejects_bad_analyze_timeout(
+    index_directory: Path, monkeypatch: pytest.MonkeyPatch, value: str
+) -> None:
+    monkeypatch.setenv("HUQUQIM_INDEX_DIR", str(index_directory))
+    monkeypatch.setenv("HUQUQIM_RELEASE_ID", RELEASE)
+    monkeypatch.setenv("HUQUQIM_SERVICE_TOKEN", TOKEN)
+    monkeypatch.setenv("HUQUQIM_ANALYZE_TIMEOUT_MS", value)
+    with pytest.raises(ValueError, match="analyze timeout"):
+        serve.create_app_from_env()
+
+
+def test_env_turns_on_query_expansion_and_names_it_in_the_revision(
+    index_directory: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from huquqim_ml.retrieval.glossary import GLOSSARY_VERSION
+
+    plain = load_index(index_directory, RELEASE, "related")
+    expanded = load_index(index_directory, RELEASE, "related", expansion=True)
+    assert not plain.expansion and expanded.expansion
+    assert expanded.revision == f"{plain.revision}-{GLOSSARY_VERSION}"
+    monkeypatch.setenv("HUQUQIM_INDEX_DIR", str(index_directory))
+    monkeypatch.setenv("HUQUQIM_RELEASE_ID", RELEASE)
+    monkeypatch.setenv("HUQUQIM_SERVICE_TOKEN", TOKEN)
+    monkeypatch.setenv("HUQUQIM_QUERY_EXPANSION", "1")
+    assert serve.create_app_from_env() is not None

@@ -30,4 +30,11 @@ jobs:
           python-version: ${{ matrix.python }}
           enable-cache: true
       - run: make install
+      - name: Validate MLflow Compose configuration
+        if: matrix.python == '3.12'
+        env:
+          POSTGRES_PASSWORD: unused-config-check
+          MINIO_ROOT_USER: config-check
+          MINIO_ROOT_PASSWORD: unused-config-check
+        run: docker compose -f infra/mlflow/docker-compose.yml config --quiet
       - run: make check

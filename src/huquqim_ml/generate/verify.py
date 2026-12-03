@@ -12,7 +12,7 @@ outcomes. Model output is untrusted:
    own wording adds what its quotes do not say: a number (digits) absent from every
    quote and cited locator (``unsupported_number``), or a certainty word such as
    "albatta" or "гарантированно" absent from its quotes (``unsupported_certainty``).
-4. Any risk flag routes the answer to professional help.
+4. Any risk flag routes the answer to professional help; verified claims stay beside the referral.
 5. If the model abstains, or no claim survives, the outcome is ``limited``.
 6. Locators come from the request's passages, never from model text.
 
@@ -144,6 +144,8 @@ class Verification:
     follow_up_dropped: FollowUpDropReason | None = None
     plan: tuple[VerifiedOption, ...] | None = None
     plan_dropped: Counter[PlanDropReason] = field(default_factory=Counter)
+    claim_indices: tuple[int, ...] = ()
+    plan_indices: tuple[tuple[int, tuple[int, ...]], ...] = ()
 
 
 def verify_response(request: GenerateRequest, response: str | Mapping[str, Any]) -> Verification:
@@ -160,8 +162,9 @@ def verify_response(request: GenerateRequest, response: str | Mapping[str, Any])
 
     quotes = _Quotes(request)
     kept: list[VerifiedClaim] = []
+    claim_indices: list[int] = []
     dropped: Counter[DropReason] = Counter()
-    for claim in response["claims"]:
+    for index, claim in enumerate(response["claims"]):
         citations: list[VerifiedCitation] = []
         failure: DropReason | None = None
         for citation in claim["citations"]:
@@ -178,6 +181,7 @@ def verify_response(request: GenerateRequest, response: str | Mapping[str, Any])
             dropped[failure] += 1
         else:
             kept.append(VerifiedClaim(claim["text"], tuple(citations)))
+            claim_indices.append(index)
 
     follow_up: VerifiedFollowUp | None = None
     follow_up_dropped: FollowUpDropReason | None = None
@@ -196,15 +200,20 @@ def verify_response(request: GenerateRequest, response: str | Mapping[str, Any])
     else:
         outcome = "answer"
     plan: tuple[VerifiedOption, ...] | None = None
+    plan_indices: tuple[tuple[int, tuple[int, ...]], ...] = ()
     plan_dropped: Counter[PlanDropReason] = Counter()
     if is_plan(request) and response.get("plan") is not None:
         if outcome == "limited":
             plan_dropped["no_answer"] += 1
         else:
-            plan = _verify_plan(response["plan"], _Quotes(request, cards=True), plan_dropped)
+            plan, plan_indices = _verify_plan(
+                response["plan"], _Quotes(request, cards=True), plan_dropped
+            )
     return Verification(
         outcome,
-        claims=() if outcome != "answer" else tuple(kept),
+        # A risk refers the person to a professional but keeps the claims that passed, so they
+        # can see which articles apply; only a limited reply drops them.
+        claims=() if outcome == "limited" else tuple(kept),
         dropped=dropped,
         risk_flags=risk_flags,
         abstained=abstained,
@@ -213,6 +222,8 @@ def verify_response(request: GenerateRequest, response: str | Mapping[str, Any])
         follow_up_dropped=follow_up_dropped,
         plan=plan,
         plan_dropped=plan_dropped,
+        claim_indices=tuple(claim_indices) if outcome != "limited" else (),
+        plan_indices=plan_indices,
     )
 
 
@@ -247,11 +258,13 @@ class _Quotes:
 
 def _verify_plan(
     plan: Mapping[str, Any], quotes: _Quotes, dropped: Counter[PlanDropReason]
-) -> tuple[VerifiedOption, ...] | None:
+) -> tuple[tuple[VerifiedOption, ...] | None, tuple[tuple[int, tuple[int, ...]], ...]]:
     options: list[VerifiedOption] = []
-    for option in plan["options"]:
+    plan_indices: list[tuple[int, tuple[int, ...]]] = []
+    for option_index, option in enumerate(plan["options"]):
         steps: list[VerifiedStep] = []
-        for step in option["steps"]:
+        step_indices: list[int] = []
+        for step_index, step in enumerate(option["steps"]):
             citations: list[VerifiedCitation] = []
             failure: PlanDropReason | None = None
             for citation in step["citations"]:
@@ -266,11 +279,13 @@ def _verify_plan(
                 dropped[failure] += 1
                 continue
             steps.append(VerifiedStep(step["kind"], step["text"], tuple(citations)))
+            step_indices.append(step_index)
         if steps:
             options.append(VerifiedOption(option["title"], option["fits_goal"], tuple(steps)))
+            plan_indices.append((option_index, tuple(step_indices)))
         else:
             dropped["empty_option"] += 1
-    return tuple(options) or None
+    return tuple(options) or None, tuple(plan_indices)
 
 
 # Words that promise an outcome. Folded like search text; a claim may use one only when

@@ -2,7 +2,7 @@
 
 import json
 from collections.abc import Iterable, Mapping
-from hashlib import sha256
+from hashlib import file_digest, sha256
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
@@ -41,3 +41,11 @@ def write_new_directory(output: Path, files: Mapping[str, bytes]) -> None:
         for name, content in files.items():
             (staged / name).write_bytes(content)
         staged.rename(output)
+
+
+def file_sha256(path: Path) -> str | None:
+    """SHA-256 of a file's bytes, or None when it does not exist."""
+    if not path.is_file():
+        return None
+    with path.open("rb") as handle:
+        return file_digest(handle, "sha256").hexdigest()

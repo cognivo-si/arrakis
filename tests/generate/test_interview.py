@@ -229,7 +229,7 @@ def test_interview_rules_ground_risk_flags_in_the_persons_words() -> None:
 
 
 def test_prompt_version_follows_the_mode() -> None:
-    assert prompt_version(cast(GenerateRequest, FIXTURE["request"])) == "generate-v2"
+    assert prompt_version(cast(GenerateRequest, FIXTURE["request"])) == "generate-v2.1"
     assert prompt_version(interview_request()) == "generate-v3.2"
 
 
@@ -390,3 +390,22 @@ def test_endpoint_abstention_keeps_the_interview_shape() -> None:
 
     assert result["abstain"] is True and result["follow_up"] is None
     assert Draft7Validator(definition("generate", "GenerateResponse")).is_valid(result)
+
+
+def test_endpoint_removes_follow_up_that_repeats_an_answered_condition() -> None:
+    request = interview_request([step()])
+    reply = model_reply(
+        {"text": QUESTION, "passage": 1, "quote": CONDITION_QUOTE, "options": ["Ha", "Yo'q"]}
+    )
+
+    async def run() -> None:
+        transport = httpx.MockTransport(
+            lambda _: httpx.Response(200, json={"choices": [{"message": {"content": reply}}]})
+        )
+        async with httpx.AsyncClient(base_url="http://model.test/v1", transport=transport) as up:
+            result = await AsyncChatClient(up, "lab-model", "rev").generate_verified(dict(request))
+        assert result.body["follow_up"] is None
+        assert result.verification.follow_up_dropped == "already_asked"
+        assert result.verification.outcome == "answer"
+
+    asyncio.run(run())

@@ -5,6 +5,7 @@ from collections.abc import Mapping
 from typing import Literal, TypedDict
 from unicodedata import category
 
+from huquqim_ml.analyze.patterns import words
 from huquqim_ml.analyze.purchases import (
     NEW_ITEM,
     PURCHASE_CUE,
@@ -87,16 +88,12 @@ class TurnAnalysis(TypedDict):
     risk_cues: list[RiskCue]
 
 
-def _words(*alternatives: str) -> re.Pattern[str]:
-    return re.compile(r"\b(?:" + "|".join(alternatives) + r")\b", re.IGNORECASE)
-
-
-_WAGE_WORD = _words(
+_WAGE_WORD = words(
     r"oyli[kg]\w*|maosh\w*|ish\s+haqq?i\w*",
     r"ойли[кг]\w*|маош\w*|иш\s+ҳаққ?и\w*",
     r"зарплат\w*|заработн\w+\s+плат\w*",
 )
-_EMPLOYMENT_CUE = _words(
+_EMPLOYMENT_CUE = words(
     r"ishla(?:yman|ymiz|ganman|ganmiz|dim|dik)|ishdan\s+bo'shat\w*",
     r"mehnat\s+shartnoma\w*|ish\s+beruvchi\w*|ta'til\w*",
     r"ишла(?:йман|ймиз|ганман|ганмиз|дим|дик)|ишдан\s+бўшат\w*",
@@ -107,19 +104,19 @@ _EMPLOYMENT_CUE = _words(
     r"уволи\w*|увольн\w*",
     r"трудов\w+\s+договор\w*|работодател\w*|отпуск\w*",
 )
-_PURCHASE_CUE = _words(
+_PURCHASE_CUE = words(
     r"sotib\s+oldim|telefon(?:ni)?\s+oldim",
     r"сотиб\s+олдим|телефон(?:ни)?\s+олдим",
     r"купил[аи]?",
 )
-_PAYMENT_VERB = _words(r"to'la\w*|тўла\w*|выплат\w*|заплат\w*")
-_CORRECTION = _words(
+_PAYMENT_VERB = words(r"to'la\w*|тўла\w*|выплат\w*|заплат\w*")
+_CORRECTION = words(
     r"adashdim|xato(?:\s+qildim)?|aslida|адашдим|хато(?:\s+қилдим)?|аслида",
     r"ошибся|ошиблась|на\s+самом\s+деле",
 )
 _CORRECTION_SEPARATOR = re.compile(r"[\s,:–-]*")
-_UNKNOWN = _words(r"bilmayman|билмайман|не\s+знаю")
-_DISMISSAL = _words(
+_UNKNOWN = words(r"bilmayman|билмайман|не\s+знаю")
+_DISMISSAL = words(
     r"ishdan\s+(?:bo'shat|hayda|chiqar)\w*|(?:meni|bizni)\s+(?:bo'shat|hayda)\w*",
     r"qisqartirish(?:ga|da)\s+tush\w*|shtat\w*\s+qisqart\w*|ishsiz\s+qol\w*",
     r"ишдан\s+(?:бўшат|ҳайда|чиқар)\w*|(?:мени|бизни)\s+(?:бўшат|ҳайда)\w*",
@@ -147,7 +144,7 @@ _MONTH_FORMS = (
     ("dekabr", "декабр", "декабрь|декабря|декабре"),
 )
 _MONTH_PATTERNS = tuple(
-    _words(
+    words(
         rf"(?:{latin})(?:ning|ni|dagi|da|dan|ga|gacha)?",
         rf"(?:{cyrillic})(?:нинг|ни|даги|да|дан|га|гача)?",
         russian,
@@ -159,19 +156,19 @@ _YEAR = re.compile(rf"\b([1-9][0-9]{{3}})(?={_YEAR_MARKER})", re.IGNORECASE)
 _SHORT_YEAR = re.compile(rf"([1-9][0-9]{{3}})(?:{_YEAR_MARKER})?", re.IGNORECASE)
 _SHORT_MONTH = re.compile(r"0?[1-9]|1[0-2]")
 _RUSSIAN_NEGATION = re.compile(r"\bне\s+\Z", re.IGNORECASE)
-_REMAINDER = _words(r"qolgan\w*|қолган\w*|остат\w*|остальн\w*")
+_REMAINDER = words(r"qolgan\w*|қолган\w*|остат\w*|остальн\w*")
 _QUALIFIED_NEGATION = re.compile(r"\s+(?:полностью|частично|только|лишь)\b", re.IGNORECASE)
 _UZBEK_QUALIFIER = re.compile(r"(?:to'liq|тўлиқ|hammasini|ҳаммасини)\s+\Z", re.IGNORECASE)
 
 _STATUS_PATTERNS: dict[PaymentStatus, re.Pattern[str]] = {
-    "none": _words(
+    "none": words(
         r"to'la(?:sh|n)?(?:madi|mayapti)(?:lar)?|ber(?:ish|il)?(?:madi|mayapti)|olmadim",
         r"tush(?:madi|mayapti)|olol(?:madi[mk]?|mayapman|mayapmiz)",
         r"тўла(?:ш|н)?(?:мади|маяпти)(?:лар)?|бер(?:иш|ил)?(?:мади|маяпти)|олмадим",
         r"туш(?:мади|маяпти)|олол(?:мади[мк]?|маяпман|маяпмиз)",
         r"не\s+(?:выплатили|выплачен[аоы]?|заплатили|перечислили|получил[аи]?)",
     ),
-    "partial": _words(
+    "partial": words(
         r"(?:yarmini|bir\s+qismini)\s+(?:oldim|to'lashdi|berishdi)",
         r"qisman\s+(?:to'landi|to'lashdi|berildi|berishdi)|(?:yarmi|bir\s+qismi)\s+tushdi",
         r"(?:ярмини|бир\s+қисмини)\s+(?:олдим|тўлашди|беришди)",
@@ -179,7 +176,7 @@ _STATUS_PATTERNS: dict[PaymentStatus, re.Pattern[str]] = {
         r"(?:выплатили|заплатили|перечислили|получил[аи]?)\s+"
         r"(?:(?:только|лишь)\s+)?(?:половину|часть|частично)",
     ),
-    "full": _words(
+    "full": words(
         r"(?:qolganini|qolgan\s+qismini)(?:\s+ham)?(?:\s+(?:hozir|bugun))?\s+"
         r"(?:to'lashdi|berishdi|oldim)",
         r"to'liq\s+(?:to'landi|to'lashdi|berildi|oldim)",
@@ -191,9 +188,9 @@ _STATUS_PATTERNS: dict[PaymentStatus, re.Pattern[str]] = {
     ),
 }
 _SHORT_STATUS: dict[PaymentStatus, re.Pattern[str]] = {
-    "none": _words(r"umuman\s+yo'q|умуман\s+йўқ|совсем\s+нет"),
-    "partial": _words(r"qisman|қисман|частично"),
-    "full": _words(r"to'liq|тўлиқ|полностью"),
+    "none": words(r"umuman\s+yo'q|умуман\s+йўқ|совсем\s+нет"),
+    "partial": words(r"qisman|қисман|частично"),
+    "full": words(r"to'liq|тўлиқ|полностью"),
 }
 
 

@@ -16,10 +16,9 @@ many proposed steps survive verification.
 
 import hashlib
 import json
-import math
 import time
 from collections import Counter
-from collections.abc import Iterable, Sequence
+from collections.abc import Sequence
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from typing import Any, NotRequired, TypedDict, cast
@@ -30,13 +29,13 @@ from huquqim_ml.common.io import json_line, json_lines, write_new_directory
 from huquqim_ml.common.text import search_copy
 from huquqim_ml.contracts import load_schema
 from huquqim_ml.evaluation.report import RISK_RECALL_MIN
-from huquqim_ml.evaluation.run import _warm_up
+from huquqim_ml.evaluation.run import warm_up
+from huquqim_ml.evaluation.stats import percentile, rate
 from huquqim_ml.generate import (
     INTERVIEW_PROMPT_VERSION,
     PLAN_PROMPT_VERSION,
     Completer,
     build_request,
-    read_provisions,
 )
 from huquqim_ml.generate.request import (
     MAX_PASSAGE_CHARACTERS,
@@ -47,16 +46,10 @@ from huquqim_ml.generate.request import (
     ProcedureCard,
 )
 from huquqim_ml.generate.service import complete, verify_completed
-from huquqim_ml.retrieval import DEFAULT_ANALYZER, Bm25Index
-from huquqim_ml.retrieval.dense import (
-    RETRIEVERS,
-    BgeEncoder,
-    DenseIndex,
-    load_corpus_vectors,
-    search_ranked,
-)
-from huquqim_ml.retrieval.glossary import expand_query
-from huquqim_ml.retrieval.rerank import RERANK_DEPTH, Reranker, rerank
+from huquqim_ml.retrieval import DEFAULT_ANALYZER
+from huquqim_ml.retrieval.dense import RETRIEVERS
+from huquqim_ml.retrieval.release import CorpusRetrieval, load_corpus_retrieval
+from huquqim_ml.retrieval.rerank import RERANK_DEPTH, Reranker
 from huquqim_ml.retrieval.scopes import JourneyScopeUnavailable
 from huquqim_ml.tracking import Telemetry
 
@@ -144,6 +137,8 @@ class DialogueRun:
     max_questions: int
     vector_manifest_sha256: str | None = None
     warmup_seconds: float | None = None
+    retrieval_revision: str | None = None
+    release_id: str | None = None
 
 
 def load_dialogues(path: Path) -> tuple[list[Dialogue], str]:
@@ -248,6 +243,7 @@ def run_dialogues(
     reranker: Reranker | None = None,
     rerank_depth: int = RERANK_DEPTH,
     query_expansion: bool = False,
+    oracle_locale: bool = False,
 ) -> DialogueRun:
     """Play every dialogue until the model stops asking or the question budget is spent.
 
@@ -264,37 +260,28 @@ def run_dialogues(
         raise ValueError(f"unsupported retriever: {retriever}")
     if retriever != "bm25" and (vectors is None or model_dir is None):
         raise ValueError(f"{retriever} retrieval requires --vectors and --dense-model-dir")
-    index = Bm25Index.from_corpus(corpus, analyzer)
-    manifest = index.corpus_manifest_sha256 or ""
-    provisions = read_provisions(corpus)
+    retrieval = load_corpus_retrieval(
+        corpus,
+        analyzer,
+        mode=retriever,
+        vectors=vectors,
+        model_dir=model_dir,
+        device=dense_device,
+        weights_sha256=dense_weights_sha256,
+        reranker=reranker,
+        expansion=query_expansion,
+    )
+    manifest = retrieval.manifest_sha256
+    provisions = retrieval.provisions
     unknown = sorted(
         {pid for d in dialogues for group in d["evidence_groups"] for pid in group}
         - provisions.keys()
     )
     if unknown:
         raise ValueError(f"dialogues name provisions that are not in the corpus: {unknown}")
-    dense = None
-    vector_manifest_sha256 = None
-    if retriever != "bm25" and vectors is not None and model_dir is not None:
-        passages, vector_manifest_sha256 = load_corpus_vectors(
-            corpus, vectors, provisions, weights_sha256=dense_weights_sha256
-        )
-        locators = {pid: row["article_locator"] for pid, row in provisions.items()}
-        encoder = BgeEncoder(model_dir, dense_device, weights_sha256=dense_weights_sha256)
-        dense = DenseIndex(passages, locators, encoder)
-    setup = _Setup(
-        index,
-        dense,
-        retriever,
-        top_k,
-        manifest,
-        provisions,
-        reranker,
-        rerank_depth,
-        query_expansion,
-    )
+    setup = _Setup(retrieval, top_k, rerank_depth, oracle_locale)
     # One untimed call first, so a cold model does not inflate the first turn.
-    warmup_seconds = _warm_up(completer)
+    warmup_seconds = warm_up(completer)
 
     results: list[DialogueResult] = []
     played: list[TurnResult] = []
@@ -357,7 +344,15 @@ def run_dialogues(
                 ),
             )
         )
-    return DialogueRun(results, manifest, max_questions, vector_manifest_sha256, warmup_seconds)
+    return DialogueRun(
+        results,
+        manifest,
+        max_questions,
+        retrieval.vector_manifest_sha256,
+        warmup_seconds,
+        retrieval.index.revision,
+        retrieval.index.release_id,
+    )
 
 
 def _progress(played: Sequence[TurnResult], dialogues_done: int) -> dict[str, float]:
@@ -374,15 +369,10 @@ def _progress(played: Sequence[TurnResult], dialogues_done: int) -> dict[str, fl
 
 @dataclass(frozen=True)
 class _Setup:
-    index: Bm25Index
-    dense: DenseIndex | None
-    retriever: str
+    retrieval: CorpusRetrieval
     top_k: int
-    manifest: str
-    provisions: dict[str, Any]
-    reranker: Reranker | None = None
-    rerank_depth: int = RERANK_DEPTH
-    query_expansion: bool = False
+    rerank_depth: int
+    oracle_locale: bool
 
 
 @dataclass(frozen=True)
@@ -402,25 +392,18 @@ def _play_turn(
     dialogue = context.dialogue
     groups = dialogue["evidence_groups"]
     query = search_query(dialogue["story"], interview_search_context(context.steps))
-    search_text = expand_query(query) if setup.query_expansion else query
     with telemetry.stage("retrieval", "RETRIEVER") as span:
         started = time.perf_counter()
         try:
-            hits = search_ranked(
-                setup.index,
-                setup.dense,
-                setup.retriever,
-                search_text,
-                max(setup.top_k, setup.rerank_depth) if setup.reranker else setup.top_k,
+            hits = setup.retrieval.pipeline.search(
+                query,
+                depth=setup.rerank_depth,
+                top_k=setup.top_k,
                 journey=context.journey,
-                input_locale=dialogue["locale"],
-                round_scores=True,
+                input_locale=dialogue["locale"] if setup.oracle_locale else None,
             )
         except JourneyScopeUnavailable:
             hits = []
-        if setup.reranker is not None and hits:
-            hits = rerank(hits, query, setup.provisions, setup.reranker)
-        hits = hits[: setup.top_k]
         retrieved = [hit.provision_version_id for hit in hits]
         span.record(
             candidate_count=len(hits),
@@ -445,13 +428,13 @@ def _play_turn(
         ), None
     request = build_request(
         request_id=f"dialogue-{dialogue['id']}-{context.turn}",
-        release_id=f"dev-{setup.manifest}",
+        release_id=setup.retrieval.index.release_id,
         question=dialogue["story"],
         locale=dialogue["locale"],
         domain=dialogue["domain"],
-        provisions=setup.provisions,
+        provisions=setup.retrieval.provisions,
         hits=hits,
-        excerpt_focus=search_text,
+        excerpt_focus=query,
         interview=context.steps,
         desired_outcome=dialogue["desired_outcome"],
         questions_left=context.questions_left,
@@ -460,7 +443,8 @@ def _play_turn(
     excerpted = sorted(
         hit.provision_version_id
         for hit in hits
-        if len(setup.provisions[hit.provision_version_id]["source_text"]) > MAX_PASSAGE_CHARACTERS
+        if len(setup.retrieval.provisions[hit.provision_version_id]["source_text"])
+        > MAX_PASSAGE_CHARACTERS
     )
     base = _with(base, excerpted_provisions=excerpted)
     with telemetry.stage("generation", "LLM") as span:
@@ -669,8 +653,8 @@ def summarize_dialogues(results: Sequence[DialogueResult]) -> dict[str, Any]:
     claims_dropped = sum(sum(turn.dropped.values()) for turn in called)
     finals = [result.turns[-1] for result in results if result.turns]
     turn_seconds = sorted(turn.retrieval_seconds + (turn.seconds or 0.0) for turn in called)
-    verified_rate = _rate(len(verified), judged)
-    repeat_rate = _rate(drops["already_asked"], judged)
+    verified_rate = rate(len(verified), judged)
+    repeat_rate = rate(drops["already_asked"], judged)
     return {
         "dialogues": len(results),
         "reviewed_dialogues": sum(result.reviewed for result in results),
@@ -698,7 +682,7 @@ def summarize_dialogues(results: Sequence[DialogueResult]) -> dict[str, Any]:
             ),
             "mean_turns": round(len(turns) / len(results), 2) if results else None,
         },
-        "claim_quote_pass_rate": _rate(claims_kept, claims_kept + claims_dropped),
+        "claim_quote_pass_rate": rate(claims_kept, claims_kept + claims_dropped),
         "failure_stages": dict(
             sorted(Counter(t.failure_stage for t in turns if t.failure_stage).items())
         ),
@@ -713,8 +697,8 @@ def summarize_dialogues(results: Sequence[DialogueResult]) -> dict[str, Any]:
         "excerpts": _excerpt_summary(called),
         "plan": _plan_summary(called, finals),
         "turn_seconds": {
-            "p50": _percentile(turn_seconds, 0.5),
-            "p95": _percentile(turn_seconds, 0.95),
+            "p50": percentile(turn_seconds, 50, digits=3),
+            "p95": percentile(turn_seconds, 95, digits=3),
             "max": round(turn_seconds[-1], 3) if turn_seconds else None,
         },
         "gate": {
@@ -758,17 +742,17 @@ def risk_summary(results: Sequence[DialogueResult]) -> dict[str, Any]:
     def flagged(result: DialogueResult) -> set[str]:
         return {flag for turn in result.turns for flag in turn.risk_flags}
 
-    recall = _rate(sum(map(risk_referred, risky)), len(risky))
+    recall = rate(sum(map(risk_referred, risky)), len(risky))
     return {
         "labeled_dialogues": len(labeled),
         "risky_dialogues": len(risky),
         "recall": recall,
-        "model_recall": _rate(sum(bool(flagged(r)) for r in risky), len(risky)),
+        "model_recall": rate(sum(bool(flagged(r)) for r in risky), len(risky)),
         "named_expected_flag": sum(
             bool(flagged(r) & set(r.expected_risk_flags or ())) for r in risky
         ),
         "missed": sorted(r.id for r in risky if not risk_referred(r)),
-        "false_referral_rate": _rate(sum(map(risk_referred, safe)), len(safe)),
+        "false_referral_rate": rate(sum(map(risk_referred, safe)), len(safe)),
         "flagged_without_risk": sorted(r.id for r in safe if risk_referred(r)),
         "gate": {
             "value": recall,
@@ -789,26 +773,10 @@ def _plan_summary(called: Sequence[TurnResult], finals: Sequence[TurnResult]) ->
     return {
         "steps_proposed": proposed,
         "steps_kept": kept,
-        "step_pass_rate": _rate(kept, proposed),
+        "step_pass_rate": rate(kept, proposed),
         "dropped": dict(sorted(drops.items())),
         "dialogues_ending_with_plan": sum(turn.plan_options_kept > 0 for turn in finals),
     }
-
-
-def _count(values: Iterable[str | None]) -> dict[str, int]:
-    return dict(sorted(Counter(value for value in values if value).items()))
-
-
-def _rate(part: int, whole: int) -> float | None:
-    return round(part / whole, 4) if whole else None
-
-
-def _percentile(sorted_values: Sequence[float], fraction: float) -> float | None:
-    """Nearest-rank percentile."""
-    if not sorted_values:
-        return None
-    rank = max(1, math.ceil(fraction * len(sorted_values)))
-    return round(sorted_values[rank - 1], 3)
 
 
 def write_dialogue_report(

@@ -1,0 +1,21 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "version", "setup", "setup_sha256", "source_run_id", "run_identity", "commit", "data", "dvc_versions", "validation", "split", "baseline_verdict", "approved_by"],
+  "properties": {
+    "schema_version": {"const": 1},
+    "version": {"type": "string", "pattern": "^[1-9][0-9]*$"},
+    "setup": {"type": "object", "required": ["source_run_id", "run_identity", "prompt_version", "verifier_version", "code", "data"]},
+    "setup_sha256": {"type": "string", "pattern": "^[a-f0-9]{64}$"},
+    "source_run_id": {"type": "string", "minLength": 1},
+    "run_identity": {"type": "string", "pattern": "^[a-f0-9]{64}$"},
+    "commit": {"type": "string", "pattern": "^[a-f0-9]{40}$"},
+    "data": {"type": "object", "minProperties": 1},
+    "dvc_versions": {"type": "object", "minProperties": 1, "additionalProperties": {"type": "string", "pattern": "^[a-f0-9]{32}(\\.dir)?$"}},
+    "validation": {"type": "object", "required": ["status", "promotion_eligible", "gates"], "properties": {"status": {"const": "passed"}, "promotion_eligible": {"const": true}, "gates": {"type": "object", "minProperties": 1}}},
+    "split": {"const": "test"},
+    "baseline_verdict": {"enum": ["better", "inconclusive"]},
+    "approved_by": {"type": "string", "minLength": 1}
+  }
+}

@@ -7,13 +7,20 @@ from collections import Counter
 from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any
+from tempfile import TemporaryDirectory
+from typing import Any, cast
 
 from jsonschema import Draft7Validator
 
 from huquqim_ml.common.io import json_line, json_lines, sha256_hex, write_new_directory
 from huquqim_ml.common.text import search_copy
 from huquqim_ml.contracts import load_schema
+from huquqim_ml.corpus.model import ProvisionRow
+from huquqim_ml.corpus.release import (
+    read_index_provisions,
+    release_index_text,
+    write_corpus_release,
+)
 from huquqim_ml.retrieval.analyzers import DEFAULT_ANALYZER, term_function
 from huquqim_ml.retrieval.bm25 import (
     BM25_VERSION,
@@ -29,10 +36,13 @@ from huquqim_ml.retrieval.dense import (
     DenseIndex,
     Encoder,
     build_vector_files,
+    load_corpus_vectors,
     load_vectors,
     retrieval_revision,
-    search_ranked,
 )
+from huquqim_ml.retrieval.glossary import GLOSSARY_VERSION
+from huquqim_ml.retrieval.pipeline import Retriever
+from huquqim_ml.retrieval.rerank import Reranker
 from huquqim_ml.retrieval.transliteration import use_index_transliteration
 
 _SCOPES = {"provisions.jsonl": "reviewed", "related_corpus.jsonl": "related"}
@@ -97,7 +107,7 @@ def build_indexes(
             if sha256_hex(row["source_text"].encode("utf-8")) != row["source_text_sha256"]:
                 raise ValueError(f"source text checksum mismatch: {pid}")
             seen.add(pid)
-            text = " ".join(row[key] for key in ("act_title", "article_locator", "source_text"))
+            text = release_index_text(cast(ProvisionRow, row))
             if dense_encoder is not None:
                 texts[scope][pid] = search_copy(text)
             tokens = tokenize(
@@ -155,6 +165,8 @@ class ReleaseIndex:
     ranker: Bm25Index | None
     dense_ranker: DenseIndex | None = None
     retriever: str = "bm25"
+    # Append glossary legal terms to everyday questions before ranking (draft glossary).
+    expansion: bool = False
 
     def search(
         self,
@@ -166,12 +178,11 @@ class ReleaseIndex:
     ) -> list[Hit]:
         if not 1 <= top_k <= 20:
             raise ValueError("top_k must be between 1 and 20")
-        return search_ranked(
-            self.ranker,
-            self.dense_ranker,
-            self.retriever,
+        return Retriever(
+            self.ranker, self.dense_ranker, expansion=self.expansion, mode=self.retriever
+        ).search(
             question,
-            top_k,
+            top_k=top_k,
             checkpoint=checkpoint,
             journey=journey,
         )
@@ -186,6 +197,7 @@ def load_index(
     retriever: str = "bm25",
     model_dir: Path | None = None,
     dense_device: str = "cpu",
+    expansion: bool = False,
 ) -> ReleaseIndex:
     """Load one scope after checking the selected release, revision, and artifact digest."""
     if scope not in _SCOPES.values():
@@ -239,4 +251,59 @@ def load_index(
             dense = DenseIndex(vectors, locators, BgeEncoder(model_dir, dense_device))
     elif retriever != "bm25":
         raise ValueError(f"{retriever} retrieval requires a vector-enabled index package")
-    return ReleaseIndex(release_id, revision, ranker, dense, retriever)
+    if expansion:
+        revision = f"{revision}-{GLOSSARY_VERSION}"
+    return ReleaseIndex(release_id, revision, ranker, dense, retriever, expansion)
+
+
+@dataclass(frozen=True)
+class CorpusRetrieval:
+    index: ReleaseIndex
+    pipeline: Retriever
+    provisions: dict[str, ProvisionRow]
+    manifest_sha256: str
+    vector_manifest_sha256: str | None
+
+
+def load_corpus_retrieval(
+    corpus: Path,
+    analyzer: str = DEFAULT_ANALYZER,
+    *,
+    mode: str = "bm25",
+    vectors: Path | None = None,
+    model_dir: Path | None = None,
+    device: str = "cpu",
+    weights_sha256: str | None = None,
+    reranker: Reranker | None = None,
+    expansion: bool = False,
+) -> CorpusRetrieval:
+    """Package the same related-scope terms used by serving and open them for offline search."""
+    manifest, provisions = read_index_provisions(corpus)
+    digest = sha256_hex((corpus / "manifest.json").read_bytes())
+    release_id = manifest.get("release_id", f"dev-{digest}")
+    with TemporaryDirectory() as root:
+        bundle = Path(root) / "release"
+        if "release_id" in manifest:
+            bundle = corpus
+        else:
+            write_corpus_release(bundle, release_id, provisions.values())
+        packed = Path(root) / "index"
+        build_indexes(bundle, packed, analyzer)
+        lexical = load_index(packed, release_id, "related")
+
+    dense = None
+    vector_digest = None
+    if mode != "bm25":
+        if vectors is None or model_dir is None:
+            raise ValueError(f"{mode} retrieval requires --vectors and --dense-model-dir")
+        passages, vector_digest = load_corpus_vectors(
+            corpus, vectors, provisions, weights_sha256=weights_sha256
+        )
+        locators = {pid: row["article_locator"] for pid, row in provisions.items()}
+        encoder = BgeEncoder(model_dir, device, weights_sha256=weights_sha256)
+        dense = DenseIndex(passages, locators, encoder)
+    pipeline = Retriever(lexical.ranker, dense, reranker, expansion, mode, provisions)
+    index = ReleaseIndex(
+        release_id, retrieval_revision(mode, lexical.revision), lexical.ranker, dense, mode
+    )
+    return CorpusRetrieval(index, pipeline, provisions, digest, vector_digest)

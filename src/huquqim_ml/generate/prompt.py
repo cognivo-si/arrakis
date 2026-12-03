@@ -17,7 +17,7 @@ from typing import Any
 from huquqim_ml.contracts import load_schema
 from huquqim_ml.generate.request import GenerateRequest, is_interview, is_plan
 
-PROMPT_VERSION = "generate-v2"
+PROMPT_VERSION = "generate-v2.1"
 INTERVIEW_PROMPT_VERSION = "generate-v3.2"
 PLAN_PROMPT_VERSION = "generate-v4.2"
 
@@ -42,13 +42,19 @@ oʻ and gʻ with the character ʻ, not with ' or ’.
 - Claims only state what a passage says. Never claim that something is missing from the \
 passages or the law. If the passages do not answer the question, set abstain to true and \
 return no claims.
+- If the person only describes what happened, treat it as asking what the law says about \
+their situation: write the claims the passages support about it (for example, what the \
+article says about such an act and its consequences).
+- A risk flag never means abstain. When a passage applies, still write its claims; the \
+person is also sent to a professional.
 {follow_up_rules}\
 - risk_flags is usually empty. Add a flag only when the person describes their own situation \
 with that risk: they were dismissed or told they will be (dismissal), they have a court case \
 (court), a legal deadline is about to pass (deadline), a criminal matter (criminal), a child \
 custody dispute (custody), a large sum at stake (large_amount), violence or threats \
-(violence), or another serious personal risk (other_high). A general question about what \
-the law says gets no flags.
+(violence), or another serious danger to their life, health, liberty or home (other_high). \
+Ordinary disputes such as unpaid wages, a faulty purchase or a rent problem get no flag. A \
+general question about what the law says gets no flags.
 - Write claims and the follow-up question in {language}.
 """
 

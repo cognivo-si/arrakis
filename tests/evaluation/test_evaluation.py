@@ -10,8 +10,8 @@ from huquqim_ml.cli import main
 from huquqim_ml.corpus import prepare_corpus
 from huquqim_ml.evaluation import evaluate, load_cases, summarize, write_report
 from huquqim_ml.evaluation.cases import EvidenceArticleWarning
-from huquqim_ml.evaluation.report import _percentile
 from huquqim_ml.evaluation.run import CaseResult
+from huquqim_ml.evaluation.stats import percentile as _percentile
 from huquqim_ml.generate import Completion
 from tests.factories import article, snapshot
 
@@ -297,7 +297,13 @@ def test_cli_evaluate_retrieval_only_records_lineage(
     assert len(lineage["cases_sha256"]) == 64
     assert lineage["model"] is None and lineage["prompt_version"] is None
     assert lineage["server"] is None
-    assert lineage["retrieval"] == {"method": "bm25", "analyzer": "exact", "top_k": 8}
+    assert lineage["retrieval"] == {
+        "method": "bm25",
+        "analyzer": "exact",
+        "top_k": 8,
+        "input_locale_mode": "detected",
+        "retrieval_revision": "release-bm25-v2-exact-query-v4",
+    }
     assert set(lineage["source"]) == {"commit", "dirty"}
     assert report["summary"]["retrieval"]["coverage@1"] == {"value": 1.0, "n": 1}
     assert "analysis" not in json.loads((tmp_path / "out" / "cases.jsonl").read_bytes())
@@ -311,10 +317,12 @@ def test_cli_scores_draft_analyze_examples(corpus: Path, tmp_path: Path) -> None
     assert report["summary"]["reviewed_cases"] == 0
     assert "unreviewed" in report["warning"]
     metrics = report["summary"]["analysis"]
-    assert metrics["journey_accuracy"] == metrics["domain_accuracy"] == {"value": 1.0, "n": 4}
+    assert metrics["journey_accuracy"] == {"value": 0.75, "n": 4}
+    assert metrics["domain_accuracy"] == {"value": 1.0, "n": 4}
     assert metrics["mentions"]["labeled_cases"] == 4
     assert metrics["mentions"]["recall"]["n"] == 2
     first = json.loads((out / "cases.jsonl").read_bytes().splitlines()[0])["analysis"]
+    assert (first["expected"]["journey"], first["predicted"]["journey"]) == ("other", "wages")
     assert (
         first["predicted"]["mentions"]
         == first["expected"]["mentions"]
@@ -342,9 +350,9 @@ def test_analysis_denominators_and_wrong_span(corpus: Path, tmp_path: Path) -> N
     metrics = summarize(run.results)["analysis"]
     assert metrics["cases"] == 3
     assert metrics["domain_accuracy"] == {"value": 1.0, "n": 1}
-    assert metrics["journey_accuracy"] == {"value": 0.0, "n": 1}
-    assert metrics["by_journey"]["wages"]["recall"] == {"value": 0.0, "n": 1}
-    assert metrics["by_journey"]["wages"]["precision"] == {"value": None, "n": 0}
+    assert metrics["journey_accuracy"] == {"value": 1.0, "n": 1}
+    assert metrics["by_journey"]["wages"]["recall"] == {"value": 1.0, "n": 1}
+    assert metrics["by_journey"]["wages"]["precision"] == {"value": 1.0, "n": 1}
     assert metrics["mentions"] == {
         "labeled_cases": 2,
         "exact_matches": 0,
