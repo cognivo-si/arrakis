@@ -18,6 +18,8 @@ from huquqim_ml.retrieval.dense import (
     load_corpus_vectors,
     search_ranked,
 )
+from huquqim_ml.retrieval.glossary import expand_query
+from huquqim_ml.retrieval.rerank import RERANK_DEPTH, Reranker, rerank
 from huquqim_ml.retrieval.scopes import JourneyScopeUnavailable, supported_journey
 
 JOURNEY_COVERAGE_AT = (1, 5, 20)
@@ -82,6 +84,10 @@ def evaluate(
     vectors: Path | None = None,
     model_dir: Path | None = None,
     dense_device: str = "cpu",
+    dense_weights_sha256: str | None = None,
+    reranker: Reranker | None = None,
+    rerank_depth: int = RERANK_DEPTH,
+    query_expansion: bool = False,
 ) -> EvaluationRun:
     """Score every case against the corpus.
 
@@ -107,6 +113,8 @@ def evaluate(
     # Score at 20 while keeping the caller's candidate limit for the Generate handoff.
     cutoffs = sorted({k for k in COVERAGE_AT if k <= top_k}.union(JOURNEY_COVERAGE_AT))
     coverage_depth = max(top_k, cutoffs[-1])
+    # A reranker reorders a deeper pool; coverage is scored on the reordered list.
+    search_depth = max(coverage_depth, rerank_depth) if reranker is not None else coverage_depth
     index = Bm25Index.from_corpus(corpus, analyzer)
     manifest = index.corpus_manifest_sha256 or ""
     if expected_corpus_manifest_sha256 is not None and manifest != expected_corpus_manifest_sha256:
@@ -121,9 +129,13 @@ def evaluate(
     dense = None
     vector_manifest_sha256 = None
     if retriever != "bm25" and vectors is not None and model_dir is not None:
-        passages, vector_manifest_sha256 = load_corpus_vectors(corpus, vectors, provisions)
+        # A fine-tuned checkpoint is named by its weight digest; vectors must match it.
+        passages, vector_manifest_sha256 = load_corpus_vectors(
+            corpus, vectors, provisions, weights_sha256=dense_weights_sha256
+        )
         locators = {pid: row["article_locator"] for pid, row in provisions.items()}
-        dense = DenseIndex(passages, locators, BgeEncoder(model_dir, dense_device))
+        encoder = BgeEncoder(model_dir, dense_device, weights_sha256=dense_weights_sha256)
+        dense = DenseIndex(passages, locators, encoder)
     warmup_seconds = None if completer is None else _warm_up(completer)
 
     results = []
@@ -147,8 +159,8 @@ def evaluate(
                 index,
                 dense,
                 retriever,
-                case["question"],
-                coverage_depth,
+                expand_query(case["question"]) if query_expansion else case["question"],
+                search_depth,
                 input_locale=input_locale,
                 journey=applied,
                 round_scores=True,
@@ -157,6 +169,8 @@ def evaluate(
             if journey_scope != "predicted":
                 raise
             ranked = []
+        if reranker is not None and ranked:
+            ranked = rerank(ranked, case["question"], provisions, reranker)
         retrieval_seconds = time.perf_counter() - started
         hits = ranked[:top_k]
         retrieved = [hit.provision_version_id for hit in hits]
@@ -203,6 +217,7 @@ def evaluate(
             domain=case["domain"],
             provisions=provisions,
             hits=hits,
+            excerpt_focus=case["question"],
         )
         try:
             generation = generate(request, completer)

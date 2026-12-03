@@ -6,8 +6,8 @@ from dataclasses import dataclass
 from typing import Any
 
 from huquqim_ml.generate.client import Completer
-from huquqim_ml.generate.prompt import build_messages, prompt_version, reply_schema
-from huquqim_ml.generate.request import GenerateRequest, is_interview
+from huquqim_ml.generate.prompt import build_messages, prompt_version, request_reply_schema
+from huquqim_ml.generate.request import GenerateRequest, is_interview, is_plan
 from huquqim_ml.generate.verify import Verification, verify_response
 
 
@@ -24,24 +24,32 @@ class Generation:
     completion_tokens: int | None = None
 
 
-def generate(request: GenerateRequest, completer: Completer) -> Generation:
-    """Ask the model, turn its reply into a ``GenerateResponse``, and verify it.
+@dataclass(frozen=True)
+class Completed:
+    """The model's reply mapped to a ``GenerateResponse``, before verification."""
+
+    reply_text: str
+    response: dict[str, Any] | None
+    model_revision: str
+    prompt_version: str
+    seconds: float
+    first_token_seconds: float | None = None
+    prompt_tokens: int | None = None
+    completion_tokens: int | None = None
+
+
+def complete(request: GenerateRequest, completer: Completer) -> Completed:
+    """Ask the model and map its reply; None ``response`` if the reply is unusable.
 
     Network errors propagate; the caller decides how to degrade.
     """
-    passage_count = len(request["passages"])
     started = time.monotonic()
-    schema = reply_schema(passage_count, interview=is_interview(request))
+    schema = request_reply_schema(request)
     completion = completer.complete(build_messages(request), schema)
-    reply_text = completion.text
     seconds = round(time.monotonic() - started, 3)
-
-    response = to_response(request, reply_text, completer.model)
-    verification = verify_response(request, reply_text if response is None else response)
-    return Generation(
-        reply_text,
-        response,
-        verification,
+    return Completed(
+        completion.text,
+        to_response(request, completion.text, completer.model),
         completer.model,
         prompt_version(request),
         seconds,
@@ -49,6 +57,30 @@ def generate(request: GenerateRequest, completer: Completer) -> Generation:
         prompt_tokens=completion.prompt_tokens,
         completion_tokens=completion.completion_tokens,
     )
+
+
+def verify_completed(request: GenerateRequest, completed: Completed) -> Generation:
+    """Verify a completed reply against the request's passages."""
+    reply = completed.reply_text if completed.response is None else completed.response
+    return Generation(
+        completed.reply_text,
+        completed.response,
+        verify_response(request, reply),
+        completed.model_revision,
+        completed.prompt_version,
+        completed.seconds,
+        first_token_seconds=completed.first_token_seconds,
+        prompt_tokens=completed.prompt_tokens,
+        completion_tokens=completed.completion_tokens,
+    )
+
+
+def generate(request: GenerateRequest, completer: Completer) -> Generation:
+    """Ask the model, turn its reply into a ``GenerateResponse``, and verify it.
+
+    Network errors propagate; the caller decides how to degrade.
+    """
+    return verify_completed(request, complete(request, completer))
 
 
 def to_response(
@@ -89,7 +121,36 @@ def to_response(
         # without verifying its condition quote.
         response["follow_up_question"] = None
         response["follow_up"] = _follow_up(ids, reply.get("follow_up"))
+    if is_plan(request):
+        sources = ids + [card["card_id"] for card in request["procedure_cards"]]
+        response["plan"] = _plan(sources, reply.get("plan"))
     return response
+
+
+def _plan(sources: list[str], plan: object) -> object:
+    """Map each step's source number to a passage or card ID; leave malformed plans as they are."""
+    if not isinstance(plan, dict) or not isinstance(plan.get("options"), list):
+        return plan
+    options = []
+    for option in plan["options"]:
+        if not isinstance(option, dict) or not isinstance(option.get("steps"), list):
+            return plan
+        steps = []
+        for step in option["steps"]:
+            if not isinstance(step, dict) or not isinstance(step.get("citations"), list):
+                return plan
+            citations = [
+                {"source_id": _passage_id(sources, c.get("source")), "quote": c.get("quote")}
+                for c in step["citations"]
+                if isinstance(c, dict)
+            ]
+            steps.append(
+                {"kind": step.get("kind"), "text": step.get("text"), "citations": citations}
+            )
+        options.append(
+            {"title": option.get("title"), "fits_goal": option.get("fits_goal"), "steps": steps}
+        )
+    return {"options": options}
 
 
 def _follow_up(ids: list[str], follow_up: object) -> object:

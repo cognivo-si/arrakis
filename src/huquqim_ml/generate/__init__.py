@@ -9,6 +9,7 @@ from huquqim_ml.generate.client import (
 )
 from huquqim_ml.generate.prompt import (
     INTERVIEW_PROMPT_VERSION,
+    PLAN_PROMPT_VERSION,
     PROMPT_VERSION,
     build_messages,
     reply_schema,
@@ -28,6 +29,7 @@ __all__ = [
     "DEFAULT_SERVER",
     "SERVER_PRESETS",
     "INTERVIEW_PROMPT_VERSION",
+    "PLAN_PROMPT_VERSION",
     "MAX_PASSAGES",
     "PROMPT_VERSION",
     "ChatClient",

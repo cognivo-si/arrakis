@@ -6,6 +6,7 @@ from typing import Any
 import pytest
 from jsonschema import Draft7Validator
 
+from huquqim_ml.common.text import excerpt
 from huquqim_ml.contracts import definition
 from huquqim_ml.corpus import prepare_corpus
 from huquqim_ml.generate import build_request, passage_from_provision, read_provisions
@@ -159,3 +160,23 @@ def test_rejects_a_passage_longer_than_the_contract_allows(tmp_path: Path) -> No
 
     with pytest.raises(ValueError, match="exceeds 6000 characters"):
         passage_from_provision(provision)
+
+
+def test_an_overlong_provision_is_sent_as_its_best_matching_exact_excerpt() -> None:
+    filler = "".join(f"{n}. Soliq stavkasi bo'yicha umumiy qoida.\n" for n in range(300))
+    target = "Chet el fuqarosi vaqtincha ro'yxatdan o'tishi shart.\n"
+    text = filler + target + filler
+
+    piece = excerpt(text, "chet el fuqarosi ro'yxatdan o'tishi kerakmi", 6000)
+
+    assert len(piece) <= 6000
+    assert piece in text
+    assert target.strip() in piece
+
+
+def test_an_excerpt_cuts_a_single_huge_line_at_sentence_ends() -> None:
+    text = " ".join(f"Gap {n} haqida qoida." for n in range(2000)) + " Kerakli shart bor."
+
+    piece = excerpt(text, "kerakli shart", 1000)
+
+    assert len(piece) <= 1000 and piece in text and piece.endswith("Kerakli shart bor.")

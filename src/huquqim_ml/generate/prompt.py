@@ -4,17 +4,22 @@ Passages are numbered, and the model cites them by number. The service maps the
 numbers back to ``provision_version_id`` values, so the model never has to copy
 long identifiers, and an invented number fails verification.
 
-An interview-mode request (one with an ``interview`` list) gets prompt ``generate-v3``:
+An interview-mode request (one with an ``interview`` list) gets prompt ``generate-v3.2``:
 the follow-up becomes an object that quotes the condition in the law it checks.
+
+A plan-mode request (interview plus ``procedure_cards``) gets ``generate-v4.2``: the
+lawyer's procedure cards are numbered after the passages, and the reply adds an action
+plan whose every step quotes a passage or a card.
 """
 
 from typing import Any
 
 from huquqim_ml.contracts import load_schema
-from huquqim_ml.generate.request import GenerateRequest, is_interview
+from huquqim_ml.generate.request import GenerateRequest, is_interview, is_plan
 
 PROMPT_VERSION = "generate-v2"
-INTERVIEW_PROMPT_VERSION = "generate-v3"
+INTERVIEW_PROMPT_VERSION = "generate-v3.2"
+PLAN_PROMPT_VERSION = "generate-v4.2"
 
 LANGUAGES = {
     "uz_latn": "Uzbek (Latin script)",
@@ -61,16 +66,44 @@ null.
 checks. The quote follows the same rules as claim quotes.
 - follow_up.options gives up to 4 short possible answers, in the same language as the claims. \
 Never add an "I don't know" option.
-- Never ask about a fact already in the interview so far. If an answer is "unknown", do not \
+- Never ask about a fact already in the interview so far. Each earlier question lists the \
+condition it checked; never ask again about that condition, even in other words or with a \
+quote from another passage that states the same condition. If an answer is "unknown", do not \
 ask again; write claims that depend on it as "If ..., then ...".
+- A risk flag needs the person's own words: something they said in the question or in an \
+answer. A passage that mentions dismissal, courts, deadlines or large sums is not a reason to \
+add a flag, and neither is a question you have not asked yet.
+- Decide risk_flags from the person's words alone, even when you abstain or no passage \
+fits: someone who says they are being dismissed, were defrauded or robbed, face a court case \
+or a deadline, or live or work somewhere without a required permit still gets the flag.
 - If no questions are left, follow_up is null.
 - If the person states a goal, put the claims most relevant to it first. Never promise that \
 the goal will be reached.
 """
 
 
+PLAN_RULES = """\
+- After the passages come procedure cards: practical steps written by lawyers. Claims cite \
+only passages, never procedure cards.
+- plan gives up to 3 options for what the person can do, the one that best fits their goal \
+first; set fits_goal to true only for options that serve the stated goal. Each option has 1 \
+to 6 steps in the order the person should take them.
+- Each step has a kind: action (something to do), evidence (something to keep or collect), \
+deadline (a time limit) or where_to_submit (a body, office or court to go to).
+- Each step cites 1 or 2 sources (passages or procedure cards) by number, with quotes that \
+follow the same rules as claim quotes, and says only what those quotes support.
+- Write a number (days, months, amounts, percentages) in a step only if the same number is \
+in its quoted text. Never name a court, office, website or phone number that is not in the \
+quoted text.
+- If the sources support no concrete step, plan is null.
+- Write plan titles and steps in the same language as the claims.
+"""
+
+
 def prompt_version(request: GenerateRequest) -> str:
     """The prompt version a request is answered with."""
+    if is_plan(request):
+        return PLAN_PROMPT_VERSION
     return INTERVIEW_PROMPT_VERSION if is_interview(request) else PROMPT_VERSION
 
 
@@ -79,10 +112,18 @@ def build_messages(request: GenerateRequest) -> list[dict[str, str]]:
     language = LANGUAGES[request["locale"]]
     interview = is_interview(request)
     rules = INTERVIEW_RULES if interview else FOLLOW_UP_RULES
-    passages = "\n\n".join(
+    if is_plan(request):
+        rules += PLAN_RULES
+    sources = [
         f"[{number}]\nSource: {p['act_title']}, {p['locator']}\nText: {p['text'].strip()}"
         for number, p in enumerate(request["passages"], start=1)
-    )
+    ]
+    first_card = len(sources) + 1
+    sources += [
+        f"[{number}]\nSource: Procedure card: {card['title']}\nText: {card['text'].strip()}"
+        for number, card in enumerate(request.get("procedure_cards", []), start=first_card)
+    ]
+    passages = "\n\n".join(sources)
     system = SYSTEM_PROMPT.format(language=language, follow_up_rules=rules)
     messages = [{"role": "system", "content": system}]
     messages += [{"role": turn["role"], "content": turn["text"]} for turn in request["history"]]
@@ -97,23 +138,44 @@ def build_messages(request: GenerateRequest) -> list[dict[str, str]]:
 
 
 def _interview_context(request: GenerateRequest) -> str:
-    """The goal, the questions already asked with their answers, and the question budget."""
+    """The goal, the questions already asked with the conditions they checked and their
+    answers, and the question budget."""
     lines = []
     if request.get("desired_outcome"):
         lines.append(f"Goal: {request['desired_outcome']}")
     steps = request.get("interview", [])
+    numbers = {p["provision_version_id"]: n for n, p in enumerate(request["passages"], start=1)}
     if steps:
         lines.append("Interview so far:")
-        lines += [
-            f"{n}. Q: {step['question']}\n   A: {step['answer']}"
-            for n, step in enumerate(steps, start=1)
-        ]
+        for n, step in enumerate(steps, start=1):
+            condition = step["condition"]
+            number = numbers.get(condition["provision_version_id"])
+            source = f"passage [{number}]" if number else "an earlier passage"
+            lines.append(
+                f"{n}. Q: {step['question']}\n"
+                f'   Checked condition ({source}): "{condition["quote"]}"\n'
+                f"   A: {step['answer']}"
+            )
     lines.append(f"Questions left: {request.get('questions_left', 0)}")
     return "\n".join(lines) + "\n\n"
 
 
-def reply_schema(passage_count: int, *, interview: bool = False) -> dict[str, Any]:
-    """JSON Schema for the model's reply, with no references so any runtime can enforce it."""
+def request_reply_schema(request: GenerateRequest) -> dict[str, Any]:
+    """The reply schema for this request's mode."""
+    return reply_schema(
+        len(request["passages"]),
+        interview=is_interview(request),
+        card_count=len(request["procedure_cards"]) if is_plan(request) else None,
+    )
+
+
+def reply_schema(
+    passage_count: int, *, interview: bool = False, card_count: int | None = None
+) -> dict[str, Any]:
+    """JSON Schema for the model's reply, with no references so any runtime can enforce it.
+
+    ``card_count`` (plan mode) adds ``plan``; its citations number passages first, then cards.
+    """
     risk_flags = load_schema("generate")["definitions"]["RiskFlag"]["enum"]
     passage = {"type": "integer", "minimum": 1, "maximum": passage_count}
     quote = {"type": "string", "minLength": 10, "maxLength": 600}
@@ -156,7 +218,7 @@ def reply_schema(passage_count: int, *, interview: bool = False) -> dict[str, An
                 },
             ]
         }
-    return {
+    schema: dict[str, Any] = {
         "type": "object",
         "additionalProperties": False,
         "required": ["abstain", "claims", follow_up_key, "risk_flags"],
@@ -167,4 +229,56 @@ def reply_schema(passage_count: int, *, interview: bool = False) -> dict[str, An
             # No uniqueItems: LM Studio's grammar rejects it; the service drops duplicates.
             "risk_flags": {"type": "array", "items": {"type": "string", "enum": risk_flags}},
         },
+    }
+    if card_count is not None:
+        schema["required"].append("plan")
+        schema["properties"]["plan"] = _plan_schema(passage_count + card_count, quote)
+    return schema
+
+
+def _plan_schema(source_count: int, quote: dict[str, Any]) -> dict[str, Any]:
+    step_citation = {
+        "type": "object",
+        "additionalProperties": False,
+        "required": ["source", "quote"],
+        "properties": {
+            "source": {"type": "integer", "minimum": 1, "maximum": source_count},
+            "quote": quote,
+        },
+    }
+    step = {
+        "type": "object",
+        "additionalProperties": False,
+        "required": ["kind", "text", "citations"],
+        "properties": {
+            "kind": {
+                "type": "string",
+                "enum": ["action", "evidence", "deadline", "where_to_submit"],
+            },
+            "text": {"type": "string", "minLength": 1, "maxLength": 300},
+            "citations": {"type": "array", "minItems": 1, "maxItems": 2, "items": step_citation},
+        },
+    }
+    option = {
+        "type": "object",
+        "additionalProperties": False,
+        "required": ["title", "fits_goal", "steps"],
+        "properties": {
+            "title": {"type": "string", "minLength": 1, "maxLength": 120},
+            "fits_goal": {"type": "boolean"},
+            "steps": {"type": "array", "minItems": 1, "maxItems": 6, "items": step},
+        },
+    }
+    return {
+        "anyOf": [
+            {"type": "null"},
+            {
+                "type": "object",
+                "additionalProperties": False,
+                "required": ["options"],
+                "properties": {
+                    "options": {"type": "array", "minItems": 1, "maxItems": 3, "items": option}
+                },
+            },
+        ]
     }

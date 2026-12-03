@@ -410,6 +410,11 @@ def retrieval_journey(question: str, locale: AnswerLocale) -> Literal["wages", "
     return journey if journey == "wages" or journey == "purchase" else None
 
 
+def risk_cue_codes(text: str) -> list[str]:
+    """Risk cue codes Analyze finds in one message, independent of search and the model."""
+    return sorted({cue["code"] for cue in _dismissal_cues(text.translate(APOSTROPHES))})
+
+
 def analyze_turn(turn: TurnInput) -> TurnAnalysis:
     """Propose wage or purchase facts and risk cues using only this turn and supplied state."""
     question = turn["question"]

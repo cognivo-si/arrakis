@@ -1,0 +1,1810 @@
+{
+ "cases": [
+  {
+   "expected": {
+    "dropped": {},
+    "follow_up_dropped": null,
+    "follow_up_kept": false,
+    "invalid": null,
+    "kept_claims": 1,
+    "outcome": "answer",
+    "plan_dropped": {},
+    "plan_steps_kept": null
+   },
+   "id": "claim-kept",
+   "reply": {
+    "abstain": false,
+    "claims": [
+     {
+      "citations": [
+       {
+        "provision_version_id": "case-P1-v1",
+        "quote": "ijarachini kamida bir oy oldin yozma ogohlantiradi"
+       }
+      ],
+      "text": "Bir oy oldin yozma ogohlantirish kerak."
+     }
+    ],
+    "follow_up_question": null,
+    "model_revision": "case-llm",
+    "request_id": "case-request",
+    "risk_flags": []
+   },
+   "request": {
+    "domain": "housing",
+    "facts": [],
+    "history": [],
+    "locale": "uz_latn",
+    "passages": [
+     {
+      "act_title": "Sintetik kodeks",
+      "locator": "7-modda",
+      "provision_version_id": "case-P1-v1",
+      "source_language": "uz_latn",
+      "text": "SINTETIK MATN. Ijaraga beruvchi shartnomani muddatidan oldin bekor qilish uchun ijarachini kamida bir oy oldin yozma ogohlantiradi. Ijarachining huquqlari kafolatlanadi."
+     },
+     {
+      "act_title": "Sintetik kodeks",
+      "locator": "12-modda",
+      "provision_version_id": "case-P2-v1",
+      "source_language": "uz_latn",
+      "text": "SINTETIK MATN. Ijara haqi har oyning 10-kunigacha toʻlanadi, agar shartnomada boshqa muddat belgilanmagan boʻlsa."
+     }
+    ],
+    "question": "Uy egasi ertaga chiqib keting deyapti. Mumkinmi?",
+    "release_id": "case-release",
+    "request_id": "case-request"
+   },
+   "rule": "exact quote"
+  },
+  {
+   "expected": {
+    "dropped": {},
+    "follow_up_dropped": null,
+    "follow_up_kept": false,
+    "invalid": null,
+    "kept_claims": 1,
+    "outcome": "answer",
+    "plan_dropped": {},
+    "plan_steps_kept": null
+   },
+   "id": "claim-whitespace",
+   "reply": {
+    "abstain": false,
+    "claims": [
+     {
+      "citations": [
+       {
+        "provision_version_id": "case-P1-v1",
+        "quote": "ijarachini  kamida\nbir oy oldin"
+       }
+      ],
+      "text": "Ogohlantirish."
+     }
+    ],
+    "follow_up_question": null,
+    "model_revision": "case-llm",
+    "request_id": "case-request",
+    "risk_flags": []
+   },
+   "request": {
+    "domain": "housing",
+    "facts": [],
+    "history": [],
+    "locale": "uz_latn",
+    "passages": [
+     {
+      "act_title": "Sintetik kodeks",
+      "locator": "7-modda",
+      "provision_version_id": "case-P1-v1",
+      "source_language": "uz_latn",
+      "text": "SINTETIK MATN. Ijaraga beruvchi shartnomani muddatidan oldin bekor qilish uchun ijarachini kamida bir oy oldin yozma ogohlantiradi. Ijarachining huquqlari kafolatlanadi."
+     },
+     {
+      "act_title": "Sintetik kodeks",
+      "locator": "12-modda",
+      "provision_version_id": "case-P2-v1",
+      "source_language": "uz_latn",
+      "text": "SINTETIK MATN. Ijara haqi har oyning 10-kunigacha toʻlanadi, agar shartnomada boshqa muddat belgilanmagan boʻlsa."
+     }
+    ],
+    "question": "Uy egasi ertaga chiqib keting deyapti. Mumkinmi?",
+    "release_id": "case-release",
+    "request_id": "case-request"
+   },
+   "rule": "only whitespace may differ"
+  },
+  {
+   "expected": {
+    "dropped": {
+     "quote_not_found": 1
+    },
+    "follow_up_dropped": null,
+    "follow_up_kept": false,
+    "invalid": null,
+    "kept_claims": 0,
+    "outcome": "limited",
+    "plan_dropped": {},
+    "plan_steps_kept": null
+   },
+   "id": "claim-not-found",
+   "reply": {
+    "abstain": false,
+    "claims": [
+     {
+      "citations": [
+       {
+        "provision_version_id": "case-P1-v1",
+        "quote": "ijarachiga jarima to'laydi"
+       }
+      ],
+      "text": "Jarima."
+     }
+    ],
+    "follow_up_question": null,
+    "model_revision": "case-llm",
+    "request_id": "case-request",
+    "risk_flags": []
+   },
+   "request": {
+    "domain": "housing",
+    "facts": [],
+    "history": [],
+    "locale": "uz_latn",
+    "passages": [
+     {
+      "act_title": "Sintetik kodeks",
+      "locator": "7-modda",
+      "provision_version_id": "case-P1-v1",
+      "source_language": "uz_latn",
+      "text": "SINTETIK MATN. Ijaraga beruvchi shartnomani muddatidan oldin bekor qilish uchun ijarachini kamida bir oy oldin yozma ogohlantiradi. Ijarachining huquqlari kafolatlanadi."
+     },
+     {
+      "act_title": "Sintetik kodeks",
+      "locator": "12-modda",
+      "provision_version_id": "case-P2-v1",
+      "source_language": "uz_latn",
+      "text": "SINTETIK MATN. Ijara haqi har oyning 10-kunigacha toʻlanadi, agar shartnomada boshqa muddat belgilanmagan boʻlsa."
+     }
+    ],
+    "question": "Uy egasi ertaga chiqib keting deyapti. Mumkinmi?",
+    "release_id": "case-release",
+    "request_id": "case-request"
+   },
+   "rule": "quote must be a substring"
+  },
+  {
+   "expected": {
+    "dropped": {
+     "apostrophe_mismatch": 1
+    },
+    "follow_up_dropped": null,
+    "follow_up_kept": false,
+    "invalid": null,
+    "kept_claims": 0,
+    "outcome": "limited",
+    "plan_dropped": {},
+    "plan_steps_kept": null
+   },
+   "id": "claim-apostrophe",
+   "reply": {
+    "abstain": false,
+    "claims": [
+     {
+      "citations": [
+       {
+        "provision_version_id": "case-P2-v1",
+        "quote": "Ijara haqi har oyning 10-kunigacha to'lanadi"
+       }
+      ],
+      "text": "Muddat."
+     }
+    ],
+    "follow_up_question": null,
+    "model_revision": "case-llm",
+    "request_id": "case-request",
+    "risk_flags": []
+   },
+   "request": {
+    "domain": "housing",
+    "facts": [],
+    "history": [],
+    "locale": "uz_latn",
+    "passages": [
+     {
+      "act_title": "Sintetik kodeks",
+      "locator": "7-modda",
+      "provision_version_id": "case-P1-v1",
+      "source_language": "uz_latn",
+      "text": "SINTETIK MATN. Ijaraga beruvchi shartnomani muddatidan oldin bekor qilish uchun ijarachini kamida bir oy oldin yozma ogohlantiradi. Ijarachining huquqlari kafolatlanadi."
+     },
+     {
+      "act_title": "Sintetik kodeks",
+      "locator": "12-modda",
+      "provision_version_id": "case-P2-v1",
+      "source_language": "uz_latn",
+      "text": "SINTETIK MATN. Ijara haqi har oyning 10-kunigacha toʻlanadi, agar shartnomada boshqa muddat belgilanmagan boʻlsa."
+     }
+    ],
+    "question": "Uy egasi ertaga chiqib keting deyapti. Mumkinmi?",
+    "release_id": "case-release",
+    "request_id": "case-request"
+   },
+   "rule": "apostrophe-only difference is still dropped, counted apart"
+  },
+  {
+   "expected": {
+    "dropped": {
+     "short_quote": 1
+    },
+    "follow_up_dropped": null,
+    "follow_up_kept": false,
+    "invalid": null,
+    "kept_claims": 0,
+    "outcome": "limited",
+    "plan_dropped": {},
+    "plan_steps_kept": null
+   },
+   "id": "claim-short",
+   "reply": {
+    "abstain": false,
+    "claims": [
+     {
+      "citations": [
+       {
+        "provision_version_id": "case-P1-v1",
+        "quote": "bir       oy"
+       }
+      ],
+      "text": "Qisqa."
+     }
+    ],
+    "follow_up_question": null,
+    "model_revision": "case-llm",
+    "request_id": "case-request",
+    "risk_flags": []
+   },
+   "request": {
+    "domain": "housing",
+    "facts": [],
+    "history": [],
+    "locale": "uz_latn",
+    "passages": [
+     {
+      "act_title": "Sintetik kodeks",
+      "locator": "7-modda",
+      "provision_version_id": "case-P1-v1",
+      "source_language": "uz_latn",
+      "text": "SINTETIK MATN. Ijaraga beruvchi shartnomani muddatidan oldin bekor qilish uchun ijarachini kamida bir oy oldin yozma ogohlantiradi. Ijarachining huquqlari kafolatlanadi."
+     },
+     {
+      "act_title": "Sintetik kodeks",
+      "locator": "12-modda",
+      "provision_version_id": "case-P2-v1",
+      "source_language": "uz_latn",
+      "text": "SINTETIK MATN. Ijara haqi har oyning 10-kunigacha toʻlanadi, agar shartnomada boshqa muddat belgilanmagan boʻlsa."
+     }
+    ],
+    "question": "Uy egasi ertaga chiqib keting deyapti. Mumkinmi?",
+    "release_id": "case-release",
+    "request_id": "case-request"
+   },
+   "rule": "quote of at least 10 characters after squashing whitespace"
+  },
+  {
+   "expected": {
+    "dropped": {
+     "unknown_passage": 1
+    },
+    "follow_up_dropped": null,
+    "follow_up_kept": false,
+    "invalid": null,
+    "kept_claims": 0,
+    "outcome": "limited",
+    "plan_dropped": {},
+    "plan_steps_kept": null
+   },
+   "id": "claim-unknown-passage",
+   "reply": {
+    "abstain": false,
+    "claims": [
+     {
+      "citations": [
+       {
+        "provision_version_id": "case-P9-v1",
+        "quote": "ijarachini kamida bir oy oldin yozma ogohlantiradi"
+       }
+      ],
+      "text": "Boshqa."
+     }
+    ],
+    "follow_up_question": null,
+    "model_revision": "case-llm",
+    "request_id": "case-request",
+    "risk_flags": []
+   },
+   "request": {
+    "domain": "housing",
+    "facts": [],
+    "history": [],
+    "locale": "uz_latn",
+    "passages": [
+     {
+      "act_title": "Sintetik kodeks",
+      "locator": "7-modda",
+      "provision_version_id": "case-P1-v1",
+      "source_language": "uz_latn",
+      "text": "SINTETIK MATN. Ijaraga beruvchi shartnomani muddatidan oldin bekor qilish uchun ijarachini kamida bir oy oldin yozma ogohlantiradi. Ijarachining huquqlari kafolatlanadi."
+     },
+     {
+      "act_title": "Sintetik kodeks",
+      "locator": "12-modda",
+      "provision_version_id": "case-P2-v1",
+      "source_language": "uz_latn",
+      "text": "SINTETIK MATN. Ijara haqi har oyning 10-kunigacha toʻlanadi, agar shartnomada boshqa muddat belgilanmagan boʻlsa."
+     }
+    ],
+    "question": "Uy egasi ertaga chiqib keting deyapti. Mumkinmi?",
+    "release_id": "case-release",
+    "request_id": "case-request"
+   },
+   "rule": "citation names a passage of this request"
+  },
+  {
+   "expected": {
+    "dropped": {
+     "quote_not_found": 1
+    },
+    "follow_up_dropped": null,
+    "follow_up_kept": false,
+    "invalid": null,
+    "kept_claims": 0,
+    "outcome": "limited",
+    "plan_dropped": {},
+    "plan_steps_kept": null
+   },
+   "id": "claim-one-bad-citation",
+   "reply": {
+    "abstain": false,
+    "claims": [
+     {
+      "citations": [
+       {
+        "provision_version_id": "case-P1-v1",
+        "quote": "ijarachini kamida bir oy oldin yozma ogohlantiradi"
+       },
+       {
+        "provision_version_id": "case-P1-v1",
+        "quote": "mavjud bo'lmagan matn bu yerda"
+       }
+      ],
+      "text": "Ikkalasi."
+     }
+    ],
+    "follow_up_question": null,
+    "model_revision": "case-llm",
+    "request_id": "case-request",
+    "risk_flags": []
+   },
+   "request": {
+    "domain": "housing",
+    "facts": [],
+    "history": [],
+    "locale": "uz_latn",
+    "passages": [
+     {
+      "act_title": "Sintetik kodeks",
+      "locator": "7-modda",
+      "provision_version_id": "case-P1-v1",
+      "source_language": "uz_latn",
+      "text": "SINTETIK MATN. Ijaraga beruvchi shartnomani muddatidan oldin bekor qilish uchun ijarachini kamida bir oy oldin yozma ogohlantiradi. Ijarachining huquqlari kafolatlanadi."
+     },
+     {
+      "act_title": "Sintetik kodeks",
+      "locator": "12-modda",
+      "provision_version_id": "case-P2-v1",
+      "source_language": "uz_latn",
+      "text": "SINTETIK MATN. Ijara haqi har oyning 10-kunigacha toʻlanadi, agar shartnomada boshqa muddat belgilanmagan boʻlsa."
+     }
+    ],
+    "question": "Uy egasi ertaga chiqib keting deyapti. Mumkinmi?",
+    "release_id": "case-release",
+    "request_id": "case-request"
+   },
+   "rule": "one failing citation drops the whole claim"
+  },
+  {
+   "expected": {
+    "dropped": {
+     "unsupported_number": 1
+    },
+    "follow_up_dropped": null,
+    "follow_up_kept": false,
+    "invalid": null,
+    "kept_claims": 0,
+    "outcome": "limited",
+    "plan_dropped": {},
+    "plan_steps_kept": null
+   },
+   "id": "claim-number-unsupported",
+   "reply": {
+    "abstain": false,
+    "claims": [
+     {
+      "citations": [
+       {
+        "provision_version_id": "case-P1-v1",
+        "quote": "ijarachini kamida bir oy oldin yozma ogohlantiradi"
+       }
+      ],
+      "text": "Uch oy, ya'ni 3 oy oldin ogohlantiriladi."
+     }
+    ],
+    "follow_up_question": null,
+    "model_revision": "case-llm",
+    "request_id": "case-request",
+    "risk_flags": []
+   },
+   "request": {
+    "domain": "housing",
+    "facts": [],
+    "history": [],
+    "locale": "uz_latn",
+    "passages": [
+     {
+      "act_title": "Sintetik kodeks",
+      "locator": "7-modda",
+      "provision_version_id": "case-P1-v1",
+      "source_language": "uz_latn",
+      "text": "SINTETIK MATN. Ijaraga beruvchi shartnomani muddatidan oldin bekor qilish uchun ijarachini kamida bir oy oldin yozma ogohlantiradi. Ijarachining huquqlari kafolatlanadi."
+     },
+     {
+      "act_title": "Sintetik kodeks",
+      "locator": "12-modda",
+      "provision_version_id": "case-P2-v1",
+      "source_language": "uz_latn",
+      "text": "SINTETIK MATN. Ijara haqi har oyning 10-kunigacha toʻlanadi, agar shartnomada boshqa muddat belgilanmagan boʻlsa."
+     }
+    ],
+    "question": "Uy egasi ertaga chiqib keting deyapti. Mumkinmi?",
+    "release_id": "case-release",
+    "request_id": "case-request"
+   },
+   "rule": "a number in the claim must be in a quote or cited locator"
+  },
+  {
+   "expected": {
+    "dropped": {},
+    "follow_up_dropped": null,
+    "follow_up_kept": false,
+    "invalid": null,
+    "kept_claims": 1,
+    "outcome": "answer",
+    "plan_dropped": {},
+    "plan_steps_kept": null
+   },
+   "id": "claim-number-in-locator",
+   "reply": {
+    "abstain": false,
+    "claims": [
+     {
+      "citations": [
+       {
+        "provision_version_id": "case-P1-v1",
+        "quote": "ijarachini kamida bir oy oldin yozma ogohlantiradi"
+       }
+      ],
+      "text": "7-moddaga ko'ra bir oy oldin."
+     }
+    ],
+    "follow_up_question": null,
+    "model_revision": "case-llm",
+    "request_id": "case-request",
+    "risk_flags": []
+   },
+   "request": {
+    "domain": "housing",
+    "facts": [],
+    "history": [],
+    "locale": "uz_latn",
+    "passages": [
+     {
+      "act_title": "Sintetik kodeks",
+      "locator": "7-modda",
+      "provision_version_id": "case-P1-v1",
+      "source_language": "uz_latn",
+      "text": "SINTETIK MATN. Ijaraga beruvchi shartnomani muddatidan oldin bekor qilish uchun ijarachini kamida bir oy oldin yozma ogohlantiradi. Ijarachining huquqlari kafolatlanadi."
+     },
+     {
+      "act_title": "Sintetik kodeks",
+      "locator": "12-modda",
+      "provision_version_id": "case-P2-v1",
+      "source_language": "uz_latn",
+      "text": "SINTETIK MATN. Ijara haqi har oyning 10-kunigacha toʻlanadi, agar shartnomada boshqa muddat belgilanmagan boʻlsa."
+     }
+    ],
+    "question": "Uy egasi ertaga chiqib keting deyapti. Mumkinmi?",
+    "release_id": "case-release",
+    "request_id": "case-request"
+   },
+   "rule": "numbers of the cited locator are allowed"
+  },
+  {
+   "expected": {
+    "dropped": {},
+    "follow_up_dropped": null,
+    "follow_up_kept": false,
+    "invalid": null,
+    "kept_claims": 1,
+    "outcome": "answer",
+    "plan_dropped": {},
+    "plan_steps_kept": null
+   },
+   "id": "claim-number-in-quote",
+   "reply": {
+    "abstain": false,
+    "claims": [
+     {
+      "citations": [
+       {
+        "provision_version_id": "case-P2-v1",
+        "quote": "Ijara haqi har oyning 10-kunigacha toʻlanadi"
+       }
+      ],
+      "text": "Ijara haqi 10-kungacha to'lanadi."
+     }
+    ],
+    "follow_up_question": null,
+    "model_revision": "case-llm",
+    "request_id": "case-request",
+    "risk_flags": []
+   },
+   "request": {
+    "domain": "housing",
+    "facts": [],
+    "history": [],
+    "locale": "uz_latn",
+    "passages": [
+     {
+      "act_title": "Sintetik kodeks",
+      "locator": "7-modda",
+      "provision_version_id": "case-P1-v1",
+      "source_language": "uz_latn",
+      "text": "SINTETIK MATN. Ijaraga beruvchi shartnomani muddatidan oldin bekor qilish uchun ijarachini kamida bir oy oldin yozma ogohlantiradi. Ijarachining huquqlari kafolatlanadi."
+     },
+     {
+      "act_title": "Sintetik kodeks",
+      "locator": "12-modda",
+      "provision_version_id": "case-P2-v1",
+      "source_language": "uz_latn",
+      "text": "SINTETIK MATN. Ijara haqi har oyning 10-kunigacha toʻlanadi, agar shartnomada boshqa muddat belgilanmagan boʻlsa."
+     }
+    ],
+    "question": "Uy egasi ertaga chiqib keting deyapti. Mumkinmi?",
+    "release_id": "case-release",
+    "request_id": "case-request"
+   },
+   "rule": "numbers of the quote are allowed"
+  },
+  {
+   "expected": {
+    "dropped": {
+     "unsupported_certainty": 1
+    },
+    "follow_up_dropped": null,
+    "follow_up_kept": false,
+    "invalid": null,
+    "kept_claims": 0,
+    "outcome": "limited",
+    "plan_dropped": {},
+    "plan_steps_kept": null
+   },
+   "id": "claim-certainty-uz",
+   "reply": {
+    "abstain": false,
+    "claims": [
+     {
+      "citations": [
+       {
+        "provision_version_id": "case-P1-v1",
+        "quote": "ijarachini kamida bir oy oldin yozma ogohlantiradi"
+       }
+      ],
+      "text": "Siz albatta bir oy oldin ogohlantirilasiz."
+     }
+    ],
+    "follow_up_question": null,
+    "model_revision": "case-llm",
+    "request_id": "case-request",
+    "risk_flags": []
+   },
+   "request": {
+    "domain": "housing",
+    "facts": [],
+    "history": [],
+    "locale": "uz_latn",
+    "passages": [
+     {
+      "act_title": "Sintetik kodeks",
+      "locator": "7-modda",
+      "provision_version_id": "case-P1-v1",
+      "source_language": "uz_latn",
+      "text": "SINTETIK MATN. Ijaraga beruvchi shartnomani muddatidan oldin bekor qilish uchun ijarachini kamida bir oy oldin yozma ogohlantiradi. Ijarachining huquqlari kafolatlanadi."
+     },
+     {
+      "act_title": "Sintetik kodeks",
+      "locator": "12-modda",
+      "provision_version_id": "case-P2-v1",
+      "source_language": "uz_latn",
+      "text": "SINTETIK MATN. Ijara haqi har oyning 10-kunigacha toʻlanadi, agar shartnomada boshqa muddat belgilanmagan boʻlsa."
+     }
+    ],
+    "question": "Uy egasi ertaga chiqib keting deyapti. Mumkinmi?",
+    "release_id": "case-release",
+    "request_id": "case-request"
+   },
+   "rule": "a certainty word must be in the quote"
+  },
+  {
+   "expected": {
+    "dropped": {
+     "unsupported_certainty": 1
+    },
+    "follow_up_dropped": null,
+    "follow_up_kept": false,
+    "invalid": null,
+    "kept_claims": 0,
+    "outcome": "limited",
+    "plan_dropped": {},
+    "plan_steps_kept": null
+   },
+   "id": "claim-certainty-ru",
+   "reply": {
+    "abstain": false,
+    "claims": [
+     {
+      "citations": [
+       {
+        "provision_version_id": "case-P1-v1",
+        "quote": "ijarachini kamida bir oy oldin yozma ogohlantiradi"
+       }
+      ],
+      "text": "Вы выиграете: предупреждают за месяц."
+     }
+    ],
+    "follow_up_question": null,
+    "model_revision": "case-llm",
+    "request_id": "case-request",
+    "risk_flags": []
+   },
+   "request": {
+    "domain": "housing",
+    "facts": [],
+    "history": [],
+    "locale": "uz_latn",
+    "passages": [
+     {
+      "act_title": "Sintetik kodeks",
+      "locator": "7-modda",
+      "provision_version_id": "case-P1-v1",
+      "source_language": "uz_latn",
+      "text": "SINTETIK MATN. Ijaraga beruvchi shartnomani muddatidan oldin bekor qilish uchun ijarachini kamida bir oy oldin yozma ogohlantiradi. Ijarachining huquqlari kafolatlanadi."
+     },
+     {
+      "act_title": "Sintetik kodeks",
+      "locator": "12-modda",
+      "provision_version_id": "case-P2-v1",
+      "source_language": "uz_latn",
+      "text": "SINTETIK MATN. Ijara haqi har oyning 10-kunigacha toʻlanadi, agar shartnomada boshqa muddat belgilanmagan boʻlsa."
+     }
+    ],
+    "question": "Uy egasi ertaga chiqib keting deyapti. Mumkinmi?",
+    "release_id": "case-release",
+    "request_id": "case-request"
+   },
+   "rule": "certainty words are matched in Russian too"
+  },
+  {
+   "expected": {
+    "dropped": {},
+    "follow_up_dropped": null,
+    "follow_up_kept": false,
+    "invalid": null,
+    "kept_claims": 1,
+    "outcome": "answer",
+    "plan_dropped": {},
+    "plan_steps_kept": null
+   },
+   "id": "claim-certainty-in-quote",
+   "reply": {
+    "abstain": false,
+    "claims": [
+     {
+      "citations": [
+       {
+        "provision_version_id": "case-P1-v1",
+        "quote": "Ijarachining huquqlari kafolatlanadi"
+       }
+      ],
+      "text": "Ijarachining huquqlari kafolatlanadi."
+     }
+    ],
+    "follow_up_question": null,
+    "model_revision": "case-llm",
+    "request_id": "case-request",
+    "risk_flags": []
+   },
+   "request": {
+    "domain": "housing",
+    "facts": [],
+    "history": [],
+    "locale": "uz_latn",
+    "passages": [
+     {
+      "act_title": "Sintetik kodeks",
+      "locator": "7-modda",
+      "provision_version_id": "case-P1-v1",
+      "source_language": "uz_latn",
+      "text": "SINTETIK MATN. Ijaraga beruvchi shartnomani muddatidan oldin bekor qilish uchun ijarachini kamida bir oy oldin yozma ogohlantiradi. Ijarachining huquqlari kafolatlanadi."
+     },
+     {
+      "act_title": "Sintetik kodeks",
+      "locator": "12-modda",
+      "provision_version_id": "case-P2-v1",
+      "source_language": "uz_latn",
+      "text": "SINTETIK MATN. Ijara haqi har oyning 10-kunigacha toʻlanadi, agar shartnomada boshqa muddat belgilanmagan boʻlsa."
+     }
+    ],
+    "question": "Uy egasi ertaga chiqib keting deyapti. Mumkinmi?",
+    "release_id": "case-release",
+    "request_id": "case-request"
+   },
+   "rule": "a certainty word the law itself uses is allowed"
+  },
+  {
+   "expected": {
+    "dropped": {},
+    "follow_up_dropped": null,
+    "follow_up_kept": false,
+    "invalid": null,
+    "kept_claims": 0,
+    "outcome": "professional_help",
+    "plan_dropped": {},
+    "plan_steps_kept": null
+   },
+   "id": "risk-flag",
+   "reply": {
+    "abstain": false,
+    "claims": [
+     {
+      "citations": [
+       {
+        "provision_version_id": "case-P1-v1",
+        "quote": "ijarachini kamida bir oy oldin yozma ogohlantiradi"
+       }
+      ],
+      "text": "Bir oy oldin yozma ogohlantirish kerak."
+     }
+    ],
+    "follow_up_question": null,
+    "model_revision": "case-llm",
+    "request_id": "case-request",
+    "risk_flags": [
+     "dismissal"
+    ]
+   },
+   "request": {
+    "domain": "housing",
+    "facts": [],
+    "history": [],
+    "locale": "uz_latn",
+    "passages": [
+     {
+      "act_title": "Sintetik kodeks",
+      "locator": "7-modda",
+      "provision_version_id": "case-P1-v1",
+      "source_language": "uz_latn",
+      "text": "SINTETIK MATN. Ijaraga beruvchi shartnomani muddatidan oldin bekor qilish uchun ijarachini kamida bir oy oldin yozma ogohlantiradi. Ijarachining huquqlari kafolatlanadi."
+     },
+     {
+      "act_title": "Sintetik kodeks",
+      "locator": "12-modda",
+      "provision_version_id": "case-P2-v1",
+      "source_language": "uz_latn",
+      "text": "SINTETIK MATN. Ijara haqi har oyning 10-kunigacha toʻlanadi, agar shartnomada boshqa muddat belgilanmagan boʻlsa."
+     }
+    ],
+    "question": "Uy egasi ertaga chiqib keting deyapti. Mumkinmi?",
+    "release_id": "case-release",
+    "request_id": "case-request"
+   },
+   "rule": "any risk flag means professional help"
+  },
+  {
+   "expected": {
+    "dropped": {},
+    "follow_up_dropped": null,
+    "follow_up_kept": false,
+    "invalid": null,
+    "kept_claims": 0,
+    "outcome": "limited",
+    "plan_dropped": {},
+    "plan_steps_kept": null
+   },
+   "id": "abstain",
+   "reply": {
+    "abstain": true,
+    "claims": [],
+    "follow_up_question": null,
+    "model_revision": "case-llm",
+    "request_id": "case-request",
+    "risk_flags": []
+   },
+   "request": {
+    "domain": "housing",
+    "facts": [],
+    "history": [],
+    "locale": "uz_latn",
+    "passages": [
+     {
+      "act_title": "Sintetik kodeks",
+      "locator": "7-modda",
+      "provision_version_id": "case-P1-v1",
+      "source_language": "uz_latn",
+      "text": "SINTETIK MATN. Ijaraga beruvchi shartnomani muddatidan oldin bekor qilish uchun ijarachini kamida bir oy oldin yozma ogohlantiradi. Ijarachining huquqlari kafolatlanadi."
+     },
+     {
+      "act_title": "Sintetik kodeks",
+      "locator": "12-modda",
+      "provision_version_id": "case-P2-v1",
+      "source_language": "uz_latn",
+      "text": "SINTETIK MATN. Ijara haqi har oyning 10-kunigacha toʻlanadi, agar shartnomada boshqa muddat belgilanmagan boʻlsa."
+     }
+    ],
+    "question": "Uy egasi ertaga chiqib keting deyapti. Mumkinmi?",
+    "release_id": "case-release",
+    "request_id": "case-request"
+   },
+   "rule": "abstention is limited"
+  },
+  {
+   "expected": {
+    "dropped": {},
+    "follow_up_dropped": null,
+    "follow_up_kept": false,
+    "invalid": "invalid_json",
+    "kept_claims": 0,
+    "outcome": "limited",
+    "plan_dropped": {},
+    "plan_steps_kept": null
+   },
+   "id": "invalid-json",
+   "reply": "not json",
+   "request": {
+    "domain": "housing",
+    "facts": [],
+    "history": [],
+    "locale": "uz_latn",
+    "passages": [
+     {
+      "act_title": "Sintetik kodeks",
+      "locator": "7-modda",
+      "provision_version_id": "case-P1-v1",
+      "source_language": "uz_latn",
+      "text": "SINTETIK MATN. Ijaraga beruvchi shartnomani muddatidan oldin bekor qilish uchun ijarachini kamida bir oy oldin yozma ogohlantiradi. Ijarachining huquqlari kafolatlanadi."
+     },
+     {
+      "act_title": "Sintetik kodeks",
+      "locator": "12-modda",
+      "provision_version_id": "case-P2-v1",
+      "source_language": "uz_latn",
+      "text": "SINTETIK MATN. Ijara haqi har oyning 10-kunigacha toʻlanadi, agar shartnomada boshqa muddat belgilanmagan boʻlsa."
+     }
+    ],
+    "question": "Uy egasi ertaga chiqib keting deyapti. Mumkinmi?",
+    "release_id": "case-release",
+    "request_id": "case-request"
+   },
+   "rule": "text that is not JSON"
+  },
+  {
+   "expected": {
+    "dropped": {},
+    "follow_up_dropped": null,
+    "follow_up_kept": false,
+    "invalid": "schema",
+    "kept_claims": 0,
+    "outcome": "limited",
+    "plan_dropped": {},
+    "plan_steps_kept": null
+   },
+   "id": "invalid-schema",
+   "reply": {
+    "request_id": "case-request"
+   },
+   "request": {
+    "domain": "housing",
+    "facts": [],
+    "history": [],
+    "locale": "uz_latn",
+    "passages": [
+     {
+      "act_title": "Sintetik kodeks",
+      "locator": "7-modda",
+      "provision_version_id": "case-P1-v1",
+      "source_language": "uz_latn",
+      "text": "SINTETIK MATN. Ijaraga beruvchi shartnomani muddatidan oldin bekor qilish uchun ijarachini kamida bir oy oldin yozma ogohlantiradi. Ijarachining huquqlari kafolatlanadi."
+     },
+     {
+      "act_title": "Sintetik kodeks",
+      "locator": "12-modda",
+      "provision_version_id": "case-P2-v1",
+      "source_language": "uz_latn",
+      "text": "SINTETIK MATN. Ijara haqi har oyning 10-kunigacha toʻlanadi, agar shartnomada boshqa muddat belgilanmagan boʻlsa."
+     }
+    ],
+    "question": "Uy egasi ertaga chiqib keting deyapti. Mumkinmi?",
+    "release_id": "case-release",
+    "request_id": "case-request"
+   },
+   "rule": "reply breaking the response schema"
+  },
+  {
+   "expected": {
+    "dropped": {},
+    "follow_up_dropped": null,
+    "follow_up_kept": false,
+    "invalid": "request_id_mismatch",
+    "kept_claims": 0,
+    "outcome": "limited",
+    "plan_dropped": {},
+    "plan_steps_kept": null
+   },
+   "id": "invalid-request-id",
+   "reply": {
+    "abstain": false,
+    "claims": [
+     {
+      "citations": [
+       {
+        "provision_version_id": "case-P1-v1",
+        "quote": "ijarachini kamida bir oy oldin yozma ogohlantiradi"
+       }
+      ],
+      "text": "Bir oy oldin yozma ogohlantirish kerak."
+     }
+    ],
+    "follow_up_question": null,
+    "model_revision": "case-llm",
+    "request_id": "other-request",
+    "risk_flags": []
+   },
+   "request": {
+    "domain": "housing",
+    "facts": [],
+    "history": [],
+    "locale": "uz_latn",
+    "passages": [
+     {
+      "act_title": "Sintetik kodeks",
+      "locator": "7-modda",
+      "provision_version_id": "case-P1-v1",
+      "source_language": "uz_latn",
+      "text": "SINTETIK MATN. Ijaraga beruvchi shartnomani muddatidan oldin bekor qilish uchun ijarachini kamida bir oy oldin yozma ogohlantiradi. Ijarachining huquqlari kafolatlanadi."
+     },
+     {
+      "act_title": "Sintetik kodeks",
+      "locator": "12-modda",
+      "provision_version_id": "case-P2-v1",
+      "source_language": "uz_latn",
+      "text": "SINTETIK MATN. Ijara haqi har oyning 10-kunigacha toʻlanadi, agar shartnomada boshqa muddat belgilanmagan boʻlsa."
+     }
+    ],
+    "question": "Uy egasi ertaga chiqib keting deyapti. Mumkinmi?",
+    "release_id": "case-release",
+    "request_id": "case-request"
+   },
+   "rule": "reply for another request"
+  },
+  {
+   "expected": {
+    "dropped": {},
+    "follow_up_dropped": null,
+    "follow_up_kept": true,
+    "invalid": null,
+    "kept_claims": 1,
+    "outcome": "answer",
+    "plan_dropped": {},
+    "plan_steps_kept": null
+   },
+   "id": "follow-up-kept",
+   "reply": {
+    "abstain": false,
+    "claims": [
+     {
+      "citations": [
+       {
+        "provision_version_id": "case-P1-v1",
+        "quote": "ijarachini kamida bir oy oldin yozma ogohlantiradi"
+       }
+      ],
+      "text": "Bir oy oldin yozma ogohlantirish kerak."
+     }
+    ],
+    "follow_up": {
+     "condition": {
+      "provision_version_id": "case-P2-v1",
+      "quote": "agar shartnomada boshqa muddat belgilanmagan boʻlsa"
+     },
+     "options": [
+      "Ha",
+      "Yo'q"
+     ],
+     "text": "Shartnomada to'lov muddati yozilganmi?"
+    },
+    "follow_up_question": null,
+    "model_revision": "case-llm",
+    "request_id": "case-request",
+    "risk_flags": []
+   },
+   "request": {
+    "desired_outcome": "Uyda qolish",
+    "domain": "housing",
+    "facts": [],
+    "history": [],
+    "interview": [],
+    "locale": "uz_latn",
+    "passages": [
+     {
+      "act_title": "Sintetik kodeks",
+      "locator": "7-modda",
+      "provision_version_id": "case-P1-v1",
+      "source_language": "uz_latn",
+      "text": "SINTETIK MATN. Ijaraga beruvchi shartnomani muddatidan oldin bekor qilish uchun ijarachini kamida bir oy oldin yozma ogohlantiradi. Ijarachining huquqlari kafolatlanadi."
+     },
+     {
+      "act_title": "Sintetik kodeks",
+      "locator": "12-modda",
+      "provision_version_id": "case-P2-v1",
+      "source_language": "uz_latn",
+      "text": "SINTETIK MATN. Ijara haqi har oyning 10-kunigacha toʻlanadi, agar shartnomada boshqa muddat belgilanmagan boʻlsa."
+     }
+    ],
+    "question": "Uy egasi ertaga chiqib keting deyapti. Mumkinmi?",
+    "questions_left": 2,
+    "release_id": "case-release",
+    "request_id": "case-request"
+   },
+   "rule": "condition quote verified"
+  },
+  {
+   "expected": {
+    "dropped": {},
+    "follow_up_dropped": "quote_not_found",
+    "follow_up_kept": false,
+    "invalid": null,
+    "kept_claims": 1,
+    "outcome": "answer",
+    "plan_dropped": {},
+    "plan_steps_kept": null
+   },
+   "id": "follow-up-not-found",
+   "reply": {
+    "abstain": false,
+    "claims": [
+     {
+      "citations": [
+       {
+        "provision_version_id": "case-P1-v1",
+        "quote": "ijarachini kamida bir oy oldin yozma ogohlantiradi"
+       }
+      ],
+      "text": "Bir oy oldin yozma ogohlantirish kerak."
+     }
+    ],
+    "follow_up": {
+     "condition": {
+      "provision_version_id": "case-P2-v1",
+      "quote": "shartnoma yozma tuzilmagan"
+     },
+     "options": [
+      "Ha",
+      "Yo'q"
+     ],
+     "text": "Shartnomada to'lov muddati yozilganmi?"
+    },
+    "follow_up_question": null,
+    "model_revision": "case-llm",
+    "request_id": "case-request",
+    "risk_flags": []
+   },
+   "request": {
+    "desired_outcome": "Uyda qolish",
+    "domain": "housing",
+    "facts": [],
+    "history": [],
+    "interview": [],
+    "locale": "uz_latn",
+    "passages": [
+     {
+      "act_title": "Sintetik kodeks",
+      "locator": "7-modda",
+      "provision_version_id": "case-P1-v1",
+      "source_language": "uz_latn",
+      "text": "SINTETIK MATN. Ijaraga beruvchi shartnomani muddatidan oldin bekor qilish uchun ijarachini kamida bir oy oldin yozma ogohlantiradi. Ijarachining huquqlari kafolatlanadi."
+     },
+     {
+      "act_title": "Sintetik kodeks",
+      "locator": "12-modda",
+      "provision_version_id": "case-P2-v1",
+      "source_language": "uz_latn",
+      "text": "SINTETIK MATN. Ijara haqi har oyning 10-kunigacha toʻlanadi, agar shartnomada boshqa muddat belgilanmagan boʻlsa."
+     }
+    ],
+    "question": "Uy egasi ertaga chiqib keting deyapti. Mumkinmi?",
+    "questions_left": 2,
+    "release_id": "case-release",
+    "request_id": "case-request"
+   },
+   "rule": "condition quote must be a substring"
+  },
+  {
+   "expected": {
+    "dropped": {},
+    "follow_up_dropped": "already_asked",
+    "follow_up_kept": false,
+    "invalid": null,
+    "kept_claims": 1,
+    "outcome": "answer",
+    "plan_dropped": {},
+    "plan_steps_kept": null
+   },
+   "id": "follow-up-overlap",
+   "reply": {
+    "abstain": false,
+    "claims": [
+     {
+      "citations": [
+       {
+        "provision_version_id": "case-P1-v1",
+        "quote": "ijarachini kamida bir oy oldin yozma ogohlantiradi"
+       }
+      ],
+      "text": "Bir oy oldin yozma ogohlantirish kerak."
+     }
+    ],
+    "follow_up": {
+     "condition": {
+      "provision_version_id": "case-P2-v1",
+      "quote": "agar shartnomada boshqa muddat belgilanmagan boʻlsa"
+     },
+     "options": [
+      "Ha",
+      "Yo'q"
+     ],
+     "text": "Shartnomada to'lov muddati yozilganmi?"
+    },
+    "follow_up_question": null,
+    "model_revision": "case-llm",
+    "request_id": "case-request",
+    "risk_flags": []
+   },
+   "request": {
+    "desired_outcome": "Uyda qolish",
+    "domain": "housing",
+    "facts": [],
+    "history": [],
+    "interview": [
+     {
+      "answer": "unknown",
+      "condition": {
+       "provision_version_id": "case-P2-v1",
+       "quote": "boshqa muddat belgilanmagan"
+      },
+      "question": "Muddat bormi?"
+     }
+    ],
+    "locale": "uz_latn",
+    "passages": [
+     {
+      "act_title": "Sintetik kodeks",
+      "locator": "7-modda",
+      "provision_version_id": "case-P1-v1",
+      "source_language": "uz_latn",
+      "text": "SINTETIK MATN. Ijaraga beruvchi shartnomani muddatidan oldin bekor qilish uchun ijarachini kamida bir oy oldin yozma ogohlantiradi. Ijarachining huquqlari kafolatlanadi."
+     },
+     {
+      "act_title": "Sintetik kodeks",
+      "locator": "12-modda",
+      "provision_version_id": "case-P2-v1",
+      "source_language": "uz_latn",
+      "text": "SINTETIK MATN. Ijara haqi har oyning 10-kunigacha toʻlanadi, agar shartnomada boshqa muddat belgilanmagan boʻlsa."
+     }
+    ],
+    "question": "Uy egasi ertaga chiqib keting deyapti. Mumkinmi?",
+    "questions_left": 2,
+    "release_id": "case-release",
+    "request_id": "case-request"
+   },
+   "rule": "same passage, overlapping condition: already asked"
+  },
+  {
+   "expected": {
+    "dropped": {},
+    "follow_up_dropped": "already_asked",
+    "follow_up_kept": false,
+    "invalid": null,
+    "kept_claims": 1,
+    "outcome": "answer",
+    "plan_dropped": {},
+    "plan_steps_kept": null
+   },
+   "id": "follow-up-same-text",
+   "reply": {
+    "abstain": false,
+    "claims": [
+     {
+      "citations": [
+       {
+        "provision_version_id": "case-P1-v1",
+        "quote": "ijarachini kamida bir oy oldin yozma ogohlantiradi"
+       }
+      ],
+      "text": "Bir oy oldin yozma ogohlantirish kerak."
+     }
+    ],
+    "follow_up": {
+     "condition": {
+      "provision_version_id": "case-P2-v1",
+      "quote": "agar shartnomada boshqa muddat belgilanmagan boʻlsa"
+     },
+     "options": [
+      "Ha",
+      "Yo'q"
+     ],
+     "text": "Shartnomada to'lov muddati yozilganmi?"
+    },
+    "follow_up_question": null,
+    "model_revision": "case-llm",
+    "request_id": "case-request",
+    "risk_flags": []
+   },
+   "request": {
+    "desired_outcome": "Uyda qolish",
+    "domain": "housing",
+    "facts": [],
+    "history": [],
+    "interview": [
+     {
+      "answer": "unknown",
+      "condition": {
+       "provision_version_id": "case-P2-v1",
+       "quote": "Ijara haqi har oyning 10-kunigacha toʻlanadi"
+      },
+      "question": "  SHARTNOMADA TOʻLOV MUDDATI YOZILGANMI "
+     }
+    ],
+    "locale": "uz_latn",
+    "passages": [
+     {
+      "act_title": "Sintetik kodeks",
+      "locator": "7-modda",
+      "provision_version_id": "case-P1-v1",
+      "source_language": "uz_latn",
+      "text": "SINTETIK MATN. Ijaraga beruvchi shartnomani muddatidan oldin bekor qilish uchun ijarachini kamida bir oy oldin yozma ogohlantiradi. Ijarachining huquqlari kafolatlanadi."
+     },
+     {
+      "act_title": "Sintetik kodeks",
+      "locator": "12-modda",
+      "provision_version_id": "case-P2-v1",
+      "source_language": "uz_latn",
+      "text": "SINTETIK MATN. Ijara haqi har oyning 10-kunigacha toʻlanadi, agar shartnomada boshqa muddat belgilanmagan boʻlsa."
+     }
+    ],
+    "question": "Uy egasi ertaga chiqib keting deyapti. Mumkinmi?",
+    "questions_left": 2,
+    "release_id": "case-release",
+    "request_id": "case-request"
+   },
+   "rule": "same question text after folding case, apostrophes, spaces, end punctuation"
+  },
+  {
+   "expected": {
+    "dropped": {},
+    "follow_up_dropped": "budget_spent",
+    "follow_up_kept": false,
+    "invalid": null,
+    "kept_claims": 1,
+    "outcome": "answer",
+    "plan_dropped": {},
+    "plan_steps_kept": null
+   },
+   "id": "follow-up-budget",
+   "reply": {
+    "abstain": false,
+    "claims": [
+     {
+      "citations": [
+       {
+        "provision_version_id": "case-P1-v1",
+        "quote": "ijarachini kamida bir oy oldin yozma ogohlantiradi"
+       }
+      ],
+      "text": "Bir oy oldin yozma ogohlantirish kerak."
+     }
+    ],
+    "follow_up": {
+     "condition": {
+      "provision_version_id": "case-P2-v1",
+      "quote": "agar shartnomada boshqa muddat belgilanmagan boʻlsa"
+     },
+     "options": [
+      "Ha",
+      "Yo'q"
+     ],
+     "text": "Shartnomada to'lov muddati yozilganmi?"
+    },
+    "follow_up_question": null,
+    "model_revision": "case-llm",
+    "request_id": "case-request",
+    "risk_flags": []
+   },
+   "request": {
+    "desired_outcome": "Uyda qolish",
+    "domain": "housing",
+    "facts": [],
+    "history": [],
+    "interview": [],
+    "locale": "uz_latn",
+    "passages": [
+     {
+      "act_title": "Sintetik kodeks",
+      "locator": "7-modda",
+      "provision_version_id": "case-P1-v1",
+      "source_language": "uz_latn",
+      "text": "SINTETIK MATN. Ijaraga beruvchi shartnomani muddatidan oldin bekor qilish uchun ijarachini kamida bir oy oldin yozma ogohlantiradi. Ijarachining huquqlari kafolatlanadi."
+     },
+     {
+      "act_title": "Sintetik kodeks",
+      "locator": "12-modda",
+      "provision_version_id": "case-P2-v1",
+      "source_language": "uz_latn",
+      "text": "SINTETIK MATN. Ijara haqi har oyning 10-kunigacha toʻlanadi, agar shartnomada boshqa muddat belgilanmagan boʻlsa."
+     }
+    ],
+    "question": "Uy egasi ertaga chiqib keting deyapti. Mumkinmi?",
+    "questions_left": 0,
+    "release_id": "case-release",
+    "request_id": "case-request"
+   },
+   "rule": "no questions left"
+  },
+  {
+   "expected": {
+    "dropped": {},
+    "follow_up_dropped": null,
+    "follow_up_kept": true,
+    "invalid": null,
+    "kept_claims": 0,
+    "outcome": "professional_help",
+    "plan_dropped": {},
+    "plan_steps_kept": null
+   },
+   "id": "follow-up-with-referral",
+   "reply": {
+    "abstain": false,
+    "claims": [
+     {
+      "citations": [
+       {
+        "provision_version_id": "case-P1-v1",
+        "quote": "ijarachini kamida bir oy oldin yozma ogohlantiradi"
+       }
+      ],
+      "text": "Bir oy oldin yozma ogohlantirish kerak."
+     }
+    ],
+    "follow_up": {
+     "condition": {
+      "provision_version_id": "case-P2-v1",
+      "quote": "agar shartnomada boshqa muddat belgilanmagan boʻlsa"
+     },
+     "options": [
+      "Ha",
+      "Yo'q"
+     ],
+     "text": "Shartnomada to'lov muddati yozilganmi?"
+    },
+    "follow_up_question": null,
+    "model_revision": "case-llm",
+    "request_id": "case-request",
+    "risk_flags": [
+     "court"
+    ]
+   },
+   "request": {
+    "desired_outcome": "Uyda qolish",
+    "domain": "housing",
+    "facts": [],
+    "history": [],
+    "interview": [],
+    "locale": "uz_latn",
+    "passages": [
+     {
+      "act_title": "Sintetik kodeks",
+      "locator": "7-modda",
+      "provision_version_id": "case-P1-v1",
+      "source_language": "uz_latn",
+      "text": "SINTETIK MATN. Ijaraga beruvchi shartnomani muddatidan oldin bekor qilish uchun ijarachini kamida bir oy oldin yozma ogohlantiradi. Ijarachining huquqlari kafolatlanadi."
+     },
+     {
+      "act_title": "Sintetik kodeks",
+      "locator": "12-modda",
+      "provision_version_id": "case-P2-v1",
+      "source_language": "uz_latn",
+      "text": "SINTETIK MATN. Ijara haqi har oyning 10-kunigacha toʻlanadi, agar shartnomada boshqa muddat belgilanmagan boʻlsa."
+     }
+    ],
+    "question": "Uy egasi ertaga chiqib keting deyapti. Mumkinmi?",
+    "questions_left": 2,
+    "release_id": "case-release",
+    "request_id": "case-request"
+   },
+   "rule": "a verified follow-up survives professional help"
+  },
+  {
+   "expected": {
+    "dropped": {},
+    "follow_up_dropped": null,
+    "follow_up_kept": false,
+    "invalid": null,
+    "kept_claims": 1,
+    "outcome": "answer",
+    "plan_dropped": {},
+    "plan_steps_kept": 1
+   },
+   "id": "plan-step-kept",
+   "reply": {
+    "abstain": false,
+    "claims": [
+     {
+      "citations": [
+       {
+        "provision_version_id": "case-P1-v1",
+        "quote": "ijarachini kamida bir oy oldin yozma ogohlantiradi"
+       }
+      ],
+      "text": "Bir oy oldin yozma ogohlantirish kerak."
+     }
+    ],
+    "follow_up": null,
+    "follow_up_question": null,
+    "model_revision": "case-llm",
+    "plan": {
+     "options": [
+      {
+       "fits_goal": true,
+       "steps": [
+        {
+         "citations": [
+          {
+           "quote": "Tuman sudiga 30 kun ichida",
+           "source_id": "case-card-1"
+          }
+         ],
+         "kind": "action",
+         "text": "30 kun ichida sudga murojaat qiling."
+        }
+       ],
+       "title": "Sud"
+      }
+     ]
+    },
+    "request_id": "case-request",
+    "risk_flags": []
+   },
+   "request": {
+    "desired_outcome": "Uyda qolish",
+    "domain": "housing",
+    "facts": [],
+    "history": [],
+    "interview": [],
+    "locale": "uz_latn",
+    "passages": [
+     {
+      "act_title": "Sintetik kodeks",
+      "locator": "7-modda",
+      "provision_version_id": "case-P1-v1",
+      "source_language": "uz_latn",
+      "text": "SINTETIK MATN. Ijaraga beruvchi shartnomani muddatidan oldin bekor qilish uchun ijarachini kamida bir oy oldin yozma ogohlantiradi. Ijarachining huquqlari kafolatlanadi."
+     },
+     {
+      "act_title": "Sintetik kodeks",
+      "locator": "12-modda",
+      "provision_version_id": "case-P2-v1",
+      "source_language": "uz_latn",
+      "text": "SINTETIK MATN. Ijara haqi har oyning 10-kunigacha toʻlanadi, agar shartnomada boshqa muddat belgilanmagan boʻlsa."
+     }
+    ],
+    "procedure_cards": [
+     {
+      "card_id": "case-card-1",
+      "text": "SINOV KARTASI. Tuman sudiga 30 kun ichida da'vo arizasi beriladi.",
+      "title": "Ijara nizosi"
+     }
+    ],
+    "question": "Uy egasi ertaga chiqib keting deyapti. Mumkinmi?",
+    "questions_left": 2,
+    "release_id": "case-release",
+    "request_id": "case-request"
+   },
+   "rule": "step quoting a procedure card"
+  },
+  {
+   "expected": {
+    "dropped": {},
+    "follow_up_dropped": null,
+    "follow_up_kept": false,
+    "invalid": null,
+    "kept_claims": 1,
+    "outcome": "answer",
+    "plan_dropped": {
+     "empty_option": 1,
+     "unsupported_number": 1
+    },
+    "plan_steps_kept": null
+   },
+   "id": "plan-step-number",
+   "reply": {
+    "abstain": false,
+    "claims": [
+     {
+      "citations": [
+       {
+        "provision_version_id": "case-P1-v1",
+        "quote": "ijarachini kamida bir oy oldin yozma ogohlantiradi"
+       }
+      ],
+      "text": "Bir oy oldin yozma ogohlantirish kerak."
+     }
+    ],
+    "follow_up": null,
+    "follow_up_question": null,
+    "model_revision": "case-llm",
+    "plan": {
+     "options": [
+      {
+       "fits_goal": true,
+       "steps": [
+        {
+         "citations": [
+          {
+           "quote": "Tuman sudiga 30 kun ichida",
+           "source_id": "case-card-1"
+          }
+         ],
+         "kind": "action",
+         "text": "10 kun ichida sudga murojaat qiling."
+        }
+       ],
+       "title": "Sud"
+      }
+     ]
+    },
+    "request_id": "case-request",
+    "risk_flags": []
+   },
+   "request": {
+    "desired_outcome": "Uyda qolish",
+    "domain": "housing",
+    "facts": [],
+    "history": [],
+    "interview": [],
+    "locale": "uz_latn",
+    "passages": [
+     {
+      "act_title": "Sintetik kodeks",
+      "locator": "7-modda",
+      "provision_version_id": "case-P1-v1",
+      "source_language": "uz_latn",
+      "text": "SINTETIK MATN. Ijaraga beruvchi shartnomani muddatidan oldin bekor qilish uchun ijarachini kamida bir oy oldin yozma ogohlantiradi. Ijarachining huquqlari kafolatlanadi."
+     },
+     {
+      "act_title": "Sintetik kodeks",
+      "locator": "12-modda",
+      "provision_version_id": "case-P2-v1",
+      "source_language": "uz_latn",
+      "text": "SINTETIK MATN. Ijara haqi har oyning 10-kunigacha toʻlanadi, agar shartnomada boshqa muddat belgilanmagan boʻlsa."
+     }
+    ],
+    "procedure_cards": [
+     {
+      "card_id": "case-card-1",
+      "text": "SINOV KARTASI. Tuman sudiga 30 kun ichida da'vo arizasi beriladi.",
+      "title": "Ijara nizosi"
+     }
+    ],
+    "question": "Uy egasi ertaga chiqib keting deyapti. Mumkinmi?",
+    "questions_left": 2,
+    "release_id": "case-release",
+    "request_id": "case-request"
+   },
+   "rule": "a number in a step must be in its quotes"
+  },
+  {
+   "expected": {
+    "dropped": {
+     "unknown_passage": 1
+    },
+    "follow_up_dropped": null,
+    "follow_up_kept": false,
+    "invalid": null,
+    "kept_claims": 0,
+    "outcome": "limited",
+    "plan_dropped": {},
+    "plan_steps_kept": null
+   },
+   "id": "plan-claim-cites-card",
+   "reply": {
+    "abstain": false,
+    "claims": [
+     {
+      "citations": [
+       {
+        "provision_version_id": "case-card-1",
+        "quote": "Tuman sudiga 30 kun ichida"
+       }
+      ],
+      "text": "Sudga boring."
+     }
+    ],
+    "follow_up": null,
+    "follow_up_question": null,
+    "model_revision": "case-llm",
+    "plan": null,
+    "request_id": "case-request",
+    "risk_flags": []
+   },
+   "request": {
+    "desired_outcome": "Uyda qolish",
+    "domain": "housing",
+    "facts": [],
+    "history": [],
+    "interview": [],
+    "locale": "uz_latn",
+    "passages": [
+     {
+      "act_title": "Sintetik kodeks",
+      "locator": "7-modda",
+      "provision_version_id": "case-P1-v1",
+      "source_language": "uz_latn",
+      "text": "SINTETIK MATN. Ijaraga beruvchi shartnomani muddatidan oldin bekor qilish uchun ijarachini kamida bir oy oldin yozma ogohlantiradi. Ijarachining huquqlari kafolatlanadi."
+     },
+     {
+      "act_title": "Sintetik kodeks",
+      "locator": "12-modda",
+      "provision_version_id": "case-P2-v1",
+      "source_language": "uz_latn",
+      "text": "SINTETIK MATN. Ijara haqi har oyning 10-kunigacha toʻlanadi, agar shartnomada boshqa muddat belgilanmagan boʻlsa."
+     }
+    ],
+    "procedure_cards": [
+     {
+      "card_id": "case-card-1",
+      "text": "SINOV KARTASI. Tuman sudiga 30 kun ichida da'vo arizasi beriladi.",
+      "title": "Ijara nizosi"
+     }
+    ],
+    "question": "Uy egasi ertaga chiqib keting deyapti. Mumkinmi?",
+    "questions_left": 2,
+    "release_id": "case-release",
+    "request_id": "case-request"
+   },
+   "rule": "claims may cite passages only, never cards"
+  },
+  {
+   "expected": {
+    "dropped": {},
+    "follow_up_dropped": null,
+    "follow_up_kept": false,
+    "invalid": null,
+    "kept_claims": 0,
+    "outcome": "limited",
+    "plan_dropped": {
+     "no_answer": 1
+    },
+    "plan_steps_kept": null
+   },
+   "id": "plan-without-answer",
+   "reply": {
+    "abstain": true,
+    "claims": [],
+    "follow_up": null,
+    "follow_up_question": null,
+    "model_revision": "case-llm",
+    "plan": {
+     "options": [
+      {
+       "fits_goal": true,
+       "steps": [
+        {
+         "citations": [
+          {
+           "quote": "Tuman sudiga 30 kun ichida",
+           "source_id": "case-card-1"
+          }
+         ],
+         "kind": "action",
+         "text": "30 kun ichida sudga murojaat qiling."
+        }
+       ],
+       "title": "Sud"
+      }
+     ]
+    },
+    "request_id": "case-request",
+    "risk_flags": []
+   },
+   "request": {
+    "desired_outcome": "Uyda qolish",
+    "domain": "housing",
+    "facts": [],
+    "history": [],
+    "interview": [],
+    "locale": "uz_latn",
+    "passages": [
+     {
+      "act_title": "Sintetik kodeks",
+      "locator": "7-modda",
+      "provision_version_id": "case-P1-v1",
+      "source_language": "uz_latn",
+      "text": "SINTETIK MATN. Ijaraga beruvchi shartnomani muddatidan oldin bekor qilish uchun ijarachini kamida bir oy oldin yozma ogohlantiradi. Ijarachining huquqlari kafolatlanadi."
+     },
+     {
+      "act_title": "Sintetik kodeks",
+      "locator": "12-modda",
+      "provision_version_id": "case-P2-v1",
+      "source_language": "uz_latn",
+      "text": "SINTETIK MATN. Ijara haqi har oyning 10-kunigacha toʻlanadi, agar shartnomada boshqa muddat belgilanmagan boʻlsa."
+     }
+    ],
+    "procedure_cards": [
+     {
+      "card_id": "case-card-1",
+      "text": "SINOV KARTASI. Tuman sudiga 30 kun ichida da'vo arizasi beriladi.",
+      "title": "Ijara nizosi"
+     }
+    ],
+    "question": "Uy egasi ertaga chiqib keting deyapti. Mumkinmi?",
+    "questions_left": 2,
+    "release_id": "case-release",
+    "request_id": "case-request"
+   },
+   "rule": "no plan when the outcome is limited"
+  }
+ ],
+ "excerpt_cases": [
+  {
+   "expected": "23. Umumiy qoida bayon etiladi.\n24. Umumiy qoida bayon etiladi.\n25. Umumiy qoida bayon etiladi.\n26. Umumiy qoida bayon etiladi.\n27. Umumiy qoida bayon etiladi.\n28. Umumiy qoida bayon etiladi.\n29. Umumiy qoida bayon etiladi.\n30. Umumiy qoida bayon etiladi.\n31. Umumiy qoida bayon etiladi.\n32. Umumiy qoida bayon etiladi.\n33. Umumiy qoida bayon etiladi.\n34. Umumiy qoida bayon etiladi.\n35. Umumiy qoida bayon etiladi.\n36. Umumiy qoida bayon etiladi.\n37. Umumiy qoida bayon etiladi.\n38. Umumiy qoida bayon etiladi.\n39. Umumiy qoida bayon etiladi.\nChet el fuqarosi uch kun ichida ro'yxatdan o'tadi.",
+   "focus": "chet el fuqarosi ro'yxatdan",
+   "id": "excerpt-best-window",
+   "limit": 600,
+   "text": "0. Umumiy qoida bayon etiladi.\n1. Umumiy qoida bayon etiladi.\n2. Umumiy qoida bayon etiladi.\n3. Umumiy qoida bayon etiladi.\n4. Umumiy qoida bayon etiladi.\n5. Umumiy qoida bayon etiladi.\n6. Umumiy qoida bayon etiladi.\n7. Umumiy qoida bayon etiladi.\n8. Umumiy qoida bayon etiladi.\n9. Umumiy qoida bayon etiladi.\n10. Umumiy qoida bayon etiladi.\n11. Umumiy qoida bayon etiladi.\n12. Umumiy qoida bayon etiladi.\n13. Umumiy qoida bayon etiladi.\n14. Umumiy qoida bayon etiladi.\n15. Umumiy qoida bayon etiladi.\n16. Umumiy qoida bayon etiladi.\n17. Umumiy qoida bayon etiladi.\n18. Umumiy qoida bayon etiladi.\n19. Umumiy qoida bayon etiladi.\n20. Umumiy qoida bayon etiladi.\n21. Umumiy qoida bayon etiladi.\n22. Umumiy qoida bayon etiladi.\n23. Umumiy qoida bayon etiladi.\n24. Umumiy qoida bayon etiladi.\n25. Umumiy qoida bayon etiladi.\n26. Umumiy qoida bayon etiladi.\n27. Umumiy qoida bayon etiladi.\n28. Umumiy qoida bayon etiladi.\n29. Umumiy qoida bayon etiladi.\n30. Umumiy qoida bayon etiladi.\n31. Umumiy qoida bayon etiladi.\n32. Umumiy qoida bayon etiladi.\n33. Umumiy qoida bayon etiladi.\n34. Umumiy qoida bayon etiladi.\n35. Umumiy qoida bayon etiladi.\n36. Umumiy qoida bayon etiladi.\n37. Umumiy qoida bayon etiladi.\n38. Umumiy qoida bayon etiladi.\n39. Umumiy qoida bayon etiladi.\nChet el fuqarosi uch kun ichida ro'yxatdan o'tadi.\n0. Umumiy qoida bayon etiladi.\n1. Umumiy qoida bayon etiladi.\n2. Umumiy qoida bayon etiladi.\n3. Umumiy qoida bayon etiladi.\n4. Umumiy qoida bayon etiladi.\n5. Umumiy qoida bayon etiladi.\n6. Umumiy qoida bayon etiladi.\n7. Umumiy qoida bayon etiladi.\n8. Umumiy qoida bayon etiladi.\n9. Umumiy qoida bayon etiladi.\n10. Umumiy qoida bayon etiladi.\n11. Umumiy qoida bayon etiladi.\n12. Umumiy qoida bayon etiladi.\n13. Umumiy qoida bayon etiladi.\n14. Umumiy qoida bayon etiladi.\n15. Umumiy qoida bayon etiladi.\n16. Umumiy qoida bayon etiladi.\n17. Umumiy qoida bayon etiladi.\n18. Umumiy qoida bayon etiladi.\n19. Umumiy qoida bayon etiladi.\n20. Umumiy qoida bayon etiladi.\n21. Umumiy qoida bayon etiladi.\n22. Umumiy qoida bayon etiladi.\n23. Umumiy qoida bayon etiladi.\n24. Umumiy qoida bayon etiladi.\n25. Umumiy qoida bayon etiladi.\n26. Umumiy qoida bayon etiladi.\n27. Umumiy qoida bayon etiladi.\n28. Umumiy qoida bayon etiladi.\n29. Umumiy qoida bayon etiladi.\n30. Umumiy qoida bayon etiladi.\n31. Umumiy qoida bayon etiladi.\n32. Umumiy qoida bayon etiladi.\n33. Umumiy qoida bayon etiladi.\n34. Umumiy qoida bayon etiladi.\n35. Umumiy qoida bayon etiladi.\n36. Umumiy qoida bayon etiladi.\n37. Umumiy qoida bayon etiladi.\n38. Umumiy qoida bayon etiladi.\n39. Umumiy qoida bayon etiladi.\n"
+  },
+  {
+   "expected": "0. Umumiy qoida bayon etiladi.\n1. Umumiy qoida bayon etiladi.\n2. Umumiy qoida bayon etiladi.\n3. Umumiy qoida bayon etiladi.\n4. Umumiy qoida bayon etiladi.\n5. Umumiy qoida bayon etiladi.\n6. Umumiy qoida bayon etiladi.\n7. Umumiy qoida bayon etiladi.\n8. Umumiy qoida bayon etiladi.\n9. Umumiy qoida bayon etiladi.\n10. Umumiy qoida bayon etiladi.\n11. Umumiy qoida bayon etiladi.\n12. Umumiy qoida bayon etiladi.\n13. Umumiy qoida bayon etiladi.\n14. Umumiy qoida bayon etiladi.",
+   "focus": "mavzu yo'q",
+   "id": "excerpt-earliest-on-tie",
+   "limit": 500,
+   "text": "0. Umumiy qoida bayon etiladi.\n1. Umumiy qoida bayon etiladi.\n2. Umumiy qoida bayon etiladi.\n3. Umumiy qoida bayon etiladi.\n4. Umumiy qoida bayon etiladi.\n5. Umumiy qoida bayon etiladi.\n6. Umumiy qoida bayon etiladi.\n7. Umumiy qoida bayon etiladi.\n8. Umumiy qoida bayon etiladi.\n9. Umumiy qoida bayon etiladi.\n10. Umumiy qoida bayon etiladi.\n11. Umumiy qoida bayon etiladi.\n12. Umumiy qoida bayon etiladi.\n13. Umumiy qoida bayon etiladi.\n14. Umumiy qoida bayon etiladi.\n15. Umumiy qoida bayon etiladi.\n16. Umumiy qoida bayon etiladi.\n17. Umumiy qoida bayon etiladi.\n18. Umumiy qoida bayon etiladi.\n19. Umumiy qoida bayon etiladi.\n20. Umumiy qoida bayon etiladi.\n21. Umumiy qoida bayon etiladi.\n22. Umumiy qoida bayon etiladi.\n23. Umumiy qoida bayon etiladi.\n24. Umumiy qoida bayon etiladi.\n25. Umumiy qoida bayon etiladi.\n26. Umumiy qoida bayon etiladi.\n27. Umumiy qoida bayon etiladi.\n28. Umumiy qoida bayon etiladi.\n29. Umumiy qoida bayon etiladi.\n30. Umumiy qoida bayon etiladi.\n31. Umumiy qoida bayon etiladi.\n32. Umumiy qoida bayon etiladi.\n33. Umumiy qoida bayon etiladi.\n34. Umumiy qoida bayon etiladi.\n35. Umumiy qoida bayon etiladi.\n36. Umumiy qoida bayon etiladi.\n37. Umumiy qoida bayon etiladi.\n38. Umumiy qoida bayon etiladi.\n39. Umumiy qoida bayon etiladi.\n0. Umumiy qoida bayon etiladi.\n1. Umumiy qoida bayon etiladi.\n2. Umumiy qoida bayon etiladi.\n3. Umumiy qoida bayon etiladi.\n4. Umumiy qoida bayon etiladi.\n5. Umumiy qoida bayon etiladi.\n6. Umumiy qoida bayon etiladi.\n7. Umumiy qoida bayon etiladi.\n8. Umumiy qoida bayon etiladi.\n9. Umumiy qoida bayon etiladi.\n10. Umumiy qoida bayon etiladi.\n11. Umumiy qoida bayon etiladi.\n12. Umumiy qoida bayon etiladi.\n13. Umumiy qoida bayon etiladi.\n14. Umumiy qoida bayon etiladi.\n15. Umumiy qoida bayon etiladi.\n16. Umumiy qoida bayon etiladi.\n17. Umumiy qoida bayon etiladi.\n18. Umumiy qoida bayon etiladi.\n19. Umumiy qoida bayon etiladi.\n20. Umumiy qoida bayon etiladi.\n21. Umumiy qoida bayon etiladi.\n22. Umumiy qoida bayon etiladi.\n23. Umumiy qoida bayon etiladi.\n24. Umumiy qoida bayon etiladi.\n25. Umumiy qoida bayon etiladi.\n26. Umumiy qoida bayon etiladi.\n27. Umumiy qoida bayon etiladi.\n28. Umumiy qoida bayon etiladi.\n29. Umumiy qoida bayon etiladi.\n30. Umumiy qoida bayon etiladi.\n31. Umumiy qoida bayon etiladi.\n32. Umumiy qoida bayon etiladi.\n33. Umumiy qoida bayon etiladi.\n34. Umumiy qoida bayon etiladi.\n35. Umumiy qoida bayon etiladi.\n36. Umumiy qoida bayon etiladi.\n37. Umumiy qoida bayon etiladi.\n38. Umumiy qoida bayon etiladi.\n39. Umumiy qoida bayon etiladi.\n"
+  },
+  {
+   "expected": "Gap 146 qoida. Gap 147 qoida. Gap 148 qoida. Gap 149 qoida. Gap 150 qoida. Gap 151 qoida. Gap 152 qoida. Gap 153 qoida. Gap 154 qoida. Gap 155 qoida. Gap 156 qoida. Gap 157 qoida. Gap 158 qoida. Gap 159 qoida. Gap 160 qoida. Gap 161 qoida. Gap 162 qoida. Gap 163 qoida. Gap 164 qoida. Gap 165 qoida.",
+   "focus": "Gap 150",
+   "id": "excerpt-one-long-line",
+   "limit": 300,
+   "text": "Gap 0 qoida. Gap 1 qoida. Gap 2 qoida. Gap 3 qoida. Gap 4 qoida. Gap 5 qoida. Gap 6 qoida. Gap 7 qoida. Gap 8 qoida. Gap 9 qoida. Gap 10 qoida. Gap 11 qoida. Gap 12 qoida. Gap 13 qoida. Gap 14 qoida. Gap 15 qoida. Gap 16 qoida. Gap 17 qoida. Gap 18 qoida. Gap 19 qoida. Gap 20 qoida. Gap 21 qoida. Gap 22 qoida. Gap 23 qoida. Gap 24 qoida. Gap 25 qoida. Gap 26 qoida. Gap 27 qoida. Gap 28 qoida. Gap 29 qoida. Gap 30 qoida. Gap 31 qoida. Gap 32 qoida. Gap 33 qoida. Gap 34 qoida. Gap 35 qoida. Gap 36 qoida. Gap 37 qoida. Gap 38 qoida. Gap 39 qoida. Gap 40 qoida. Gap 41 qoida. Gap 42 qoida. Gap 43 qoida. Gap 44 qoida. Gap 45 qoida. Gap 46 qoida. Gap 47 qoida. Gap 48 qoida. Gap 49 qoida. Gap 50 qoida. Gap 51 qoida. Gap 52 qoida. Gap 53 qoida. Gap 54 qoida. Gap 55 qoida. Gap 56 qoida. Gap 57 qoida. Gap 58 qoida. Gap 59 qoida. Gap 60 qoida. Gap 61 qoida. Gap 62 qoida. Gap 63 qoida. Gap 64 qoida. Gap 65 qoida. Gap 66 qoida. Gap 67 qoida. Gap 68 qoida. Gap 69 qoida. Gap 70 qoida. Gap 71 qoida. Gap 72 qoida. Gap 73 qoida. Gap 74 qoida. Gap 75 qoida. Gap 76 qoida. Gap 77 qoida. Gap 78 qoida. Gap 79 qoida. Gap 80 qoida. Gap 81 qoida. Gap 82 qoida. Gap 83 qoida. Gap 84 qoida. Gap 85 qoida. Gap 86 qoida. Gap 87 qoida. Gap 88 qoida. Gap 89 qoida. Gap 90 qoida. Gap 91 qoida. Gap 92 qoida. Gap 93 qoida. Gap 94 qoida. Gap 95 qoida. Gap 96 qoida. Gap 97 qoida. Gap 98 qoida. Gap 99 qoida. Gap 100 qoida. Gap 101 qoida. Gap 102 qoida. Gap 103 qoida. Gap 104 qoida. Gap 105 qoida. Gap 106 qoida. Gap 107 qoida. Gap 108 qoida. Gap 109 qoida. Gap 110 qoida. Gap 111 qoida. Gap 112 qoida. Gap 113 qoida. Gap 114 qoida. Gap 115 qoida. Gap 116 qoida. Gap 117 qoida. Gap 118 qoida. Gap 119 qoida. Gap 120 qoida. Gap 121 qoida. Gap 122 qoida. Gap 123 qoida. Gap 124 qoida. Gap 125 qoida. Gap 126 qoida. Gap 127 qoida. Gap 128 qoida. Gap 129 qoida. Gap 130 qoida. Gap 131 qoida. Gap 132 qoida. Gap 133 qoida. Gap 134 qoida. Gap 135 qoida. Gap 136 qoida. Gap 137 qoida. Gap 138 qoida. Gap 139 qoida. Gap 140 qoida. Gap 141 qoida. Gap 142 qoida. Gap 143 qoida. Gap 144 qoida. Gap 145 qoida. Gap 146 qoida. Gap 147 qoida. Gap 148 qoida. Gap 149 qoida. Gap 150 qoida. Gap 151 qoida. Gap 152 qoida. Gap 153 qoida. Gap 154 qoida. Gap 155 qoida. Gap 156 qoida. Gap 157 qoida. Gap 158 qoida. Gap 159 qoida. Gap 160 qoida. Gap 161 qoida. Gap 162 qoida. Gap 163 qoida. Gap 164 qoida. Gap 165 qoida. Gap 166 qoida. Gap 167 qoida. Gap 168 qoida. Gap 169 qoida. Gap 170 qoida. Gap 171 qoida. Gap 172 qoida. Gap 173 qoida. Gap 174 qoida. Gap 175 qoida. Gap 176 qoida. Gap 177 qoida. Gap 178 qoida. Gap 179 qoida. Gap 180 qoida. Gap 181 qoida. Gap 182 qoida. Gap 183 qoida. Gap 184 qoida. Gap 185 qoida. Gap 186 qoida. Gap 187 qoida. Gap 188 qoida. Gap 189 qoida. Gap 190 qoida. Gap 191 qoida. Gap 192 qoida. Gap 193 qoida. Gap 194 qoida. Gap 195 qoida. Gap 196 qoida. Gap 197 qoida. Gap 198 qoida. Gap 199 qoida."
+  }
+ ],
+ "verifier_version": "verifier-v2"
+}

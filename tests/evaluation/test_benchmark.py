@@ -259,8 +259,8 @@ def test_evaluate_loads_corpus_vectors_and_reports_lineage_and_timing(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     fake = FakeEncoder()
-    monkeypatch.setattr("huquqim_ml.cli.BgeEncoder", lambda *args: fake)
-    monkeypatch.setattr("huquqim_ml.evaluation.run.BgeEncoder", lambda *args: fake)
+    monkeypatch.setattr("huquqim_ml.cli.BgeEncoder", lambda *args, **kwargs: fake)
+    monkeypatch.setattr("huquqim_ml.evaluation.run.BgeEncoder", lambda *args, **kwargs: fake)
     path = tmp_path / "cases.jsonl"
     path.write_bytes(json_lines([row("dev", "dev", [[WAGE]]), row("test", "test", [[WAGE]])]))
     benchmark, vectors, output, model = (
@@ -305,6 +305,7 @@ def test_evaluate_loads_corpus_vectors_and_reports_lineage_and_timing(
     metadata_path = vectors / "metadata.json"
     metadata = json.loads(metadata_path.read_bytes())
     metadata_path.write_text(json.dumps(metadata | {"corpus_manifest_sha256": "0" * 64}))
+    fresh = [str(output) + "-again" if arg == str(output) else arg for arg in args]
     with pytest.raises(SystemExit, match="1"):
-        main(args)
+        main(fresh)
     assert "belong to a different corpus" in capsys.readouterr().err
