@@ -1,0 +1,35 @@
+{
+  "name": "huquqim-web",
+  "version": "0.1.0",
+  "private": true,
+  "scripts": {
+    "dev": "next dev",
+    "build": "next build",
+    "start": "next start",
+    "lint": "eslint . --max-warnings 0",
+    "typecheck": "npm run typecheck:version && next typegen && node node_modules/@typescript/native/bin/tsc --noEmit",
+    "typecheck:version": "node -e \"const { execFileSync } = require('node:child_process'); const version = execFileSync(process.execPath, ['node_modules/@typescript/native/bin/tsc', '--version'], { encoding: 'utf8' }).replace(/\\r?\\n$/, ''); if (version !== 'Version 7.0.2') { console.error('Expected Version 7.0.2, got ' + JSON.stringify(version)); process.exit(1); } console.log(version);\"",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "next": "16.4.6",
+    "react": "19.3.1",
+    "react-dom": "19.3.1"
+  },
+  "devDependencies": {
+    "@next/eslint-plugin-next": "16.4.6",
+    "@playwright/test": "1.65.2",
+    "@testing-library/jest-dom": "8.0.0",
+    "@testing-library/react": "16.3.3",
+    "@testing-library/user-event": "14.6.14",
+    "@types/node": "26.6.11",
+    "@types/react": "19.3.3",
+    "@types/react-dom": "19.3.0",
+    "@typescript/native": "npm:typescript@7.0.2",
+    "eslint": "10.16.0",
+    "jsdom": "31.0.1",
+    "typescript": "npm:@typescript/typescript6@6.0.3",
+    "typescript-eslint": "8.74.0",
+    "vitest": "5.1.2"
+  }
+}

@@ -1,0 +1,13 @@
+.env
+.env.*
+!.env.example
+/api/bin/
+/web/node_modules/
+/web/.next/
+/web/next-env.d.ts
+/web/*.tsbuildinfo
+/web/playwright-report/
+/web/test-results/
+/web/coverage/
+.DS_Store
+/db/releases/local/

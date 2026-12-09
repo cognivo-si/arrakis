@@ -1,0 +1,19 @@
+[
+  {
+    "request_id": "ba9213ae-762d-45de-9a5a-33594ad2bd0d",
+    "bundle_id": "1094ff820823fc01124dad51078379fbad5f4baf10d2b9fe6c4b507273db6571",
+    "state": "limited",
+    "answer_level": "guided",
+    "draft": false,
+    "reason_code": "draft_disabled",
+    "question": null,
+    "facts": [],
+    "claims": [],
+    "next_action": null,
+    "channels": [],
+    "decision_id": "22e6797d-2bfe-4e5c-8372-6317d3570983",
+    "superseded_decision_id": null,
+    "state_token": "fixture-state-limited-1",
+    "expires_at": "2026-12-02T05:30:00Z"
+  }
+]

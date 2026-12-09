@@ -1,0 +1,42 @@
+[
+  {
+    "request_id": "70b98cd2-65b8-420c-9083-e171de19889b",
+    "bundle_id": "1094ff820823fc01124dad51078379fbad5f4baf10d2b9fe6c4b507273db6571",
+    "state": "professional_help",
+    "answer_level": "general",
+    "draft": false,
+    "reason_code": "general_risk",
+    "question": null,
+    "facts": [],
+    "claims": [
+      {
+        "claim_id": "98001f77-59a6-4ebf-b2f4-4f984814529b",
+        "text": "Uy egasi shartnomani bekor qilishdan oldin yozma ogohlantirishi kerak.",
+        "review_status": "general",
+        "citations": [
+          {
+            "span_id": "92e575ea-8ecb-4e4d-bb90-689e910b55fe",
+            "quote": "kamida bir oy oldin yozma ogohlantiradi",
+            "source_language": "uz_latn",
+            "act_title": "Synthetic housing act",
+            "article_locator": "7-modda",
+            "source_url": "https://example.invalid/housing/7"
+          }
+        ]
+      }
+    ],
+    "next_action": null,
+    "channels": [
+      {
+        "channel_id": "help",
+        "kind": "website",
+        "destination": "https://example.invalid/help",
+        "label": "Namuna maslahat markazi"
+      }
+    ],
+    "decision_id": "4cc5070f-5c2d-4343-85eb-f77293ca540a",
+    "superseded_decision_id": null,
+    "state_token": "fixture-state-general_risk-1",
+    "expires_at": "2026-12-02T05:30:00Z"
+  }
+]

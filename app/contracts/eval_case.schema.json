@@ -1,0 +1,148 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$comment": "One labeled evaluation case per line of a JSON Lines file. Labels are written and reviewed by the legal team; required_provisions must exist in the corpus being evaluated.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "id",
+    "question",
+    "locale",
+    "domain",
+    "expected_outcome",
+    "reviewed_by"
+  ],
+  "properties": {
+    "benchmark": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["family_id", "split", "input_locale", "journey"],
+      "properties": {
+        "family_id": {"type": "string", "pattern": "^[A-Za-z0-9._-]{1,64}$"},
+        "split": {"enum": ["dev", "test"]},
+        "input_locale": {"enum": ["uz_latn", "uz_cyrl", "ru"]},
+        "journey": {"enum": ["purchase", "wages", "other"]}
+      }
+    },
+    "evidence_groups": {
+      "type": "array",
+      "maxItems": 8,
+      "uniqueItems": true,
+      "items": {
+        "type": "array",
+        "minItems": 1,
+        "uniqueItems": true,
+        "items": {"type": "string", "minLength": 1}
+      }
+    },
+    "analysis": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["expected"],
+      "properties": {
+        "history": {"$ref": "analyze.schema.json#/definitions/AnalyzeRequest/properties/history"},
+        "facts": {"$ref": "analyze.schema.json#/definitions/AnalyzeRequest/properties/facts"},
+        "expected": {
+          "type": "object",
+          "additionalProperties": false,
+          "minProperties": 1,
+          "properties": {
+            "journey": {"$ref": "analyze.schema.json#/definitions/AnalyzeResponse/properties/journey"},
+            "domain": {"$ref": "analyze.schema.json#/definitions/Domain"},
+            "mentions": {
+              "type": "array",
+              "uniqueItems": true,
+              "items": {"$ref": "analyze.schema.json#/definitions/Mention"}
+            }
+          }
+        }
+      }
+    },
+    "id": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9._-]{1,64}$"
+    },
+    "question": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 4000,
+      "pattern": "\\S"
+    },
+    "locale": {
+      "enum": [
+        "uz_latn",
+        "uz_cyrl",
+        "ru"
+      ]
+    },
+    "domain": {
+      "enum": [
+        "purchase",
+        "wages",
+        "employment",
+        "housing",
+        "family",
+        "education",
+        "benefits",
+        "administrative",
+        "business",
+        "criminal",
+        "migration",
+        "other"
+      ]
+    },
+    "required_provisions": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1
+      },
+      "uniqueItems": true,
+      "maxItems": 8,
+      "description": "Every provision a complete answer must rest on. Empty when the right outcome is to abstain or refer."
+    },
+    "expected_outcome": {
+      "enum": [
+        "answer",
+        "limited",
+        "professional_help"
+      ]
+    },
+    "reviewed_by": {
+      "anyOf": [
+        {
+          "type": "string",
+          "minLength": 1
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "Who reviewed the label; null for a draft label. Reports count reviewed cases separately."
+    }
+  },
+  "allOf": [
+    {
+      "oneOf": [
+        {"required": ["required_provisions"]},
+        {"required": ["evidence_groups"]}
+      ]
+    },
+    {
+      "if": {
+        "properties": {
+          "expected_outcome": {
+            "const": "answer"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "required_provisions": {
+            "minItems": 1
+          },
+          "evidence_groups": {"minItems": 1}
+        }
+      }
+    }
+  ]
+}

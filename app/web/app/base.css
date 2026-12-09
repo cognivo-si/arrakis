@@ -1,0 +1,29 @@
+@font-face {
+  font-family: "Onest";
+  src: url("/fonts/Onest-Variable.woff2") format("woff2");
+  font-weight: 100 900;
+  font-style: normal;
+  font-display: swap;
+}
+
+/* Shared tokens for the landing page and the guide; DESIGN.md is the reference. */
+:root {
+  color-scheme: light;
+  --ink: #17181e;
+  --ink-2: #3b3d46;
+  --muted: #5d6070;
+  --paper: #ffffff;
+  --mist: #f3f4fa;
+  --line: #e4e6ef;
+  --line-strong: #cdd1e3;
+  --blue: #2f53f5;
+  --blue-deep: #2343d8;
+  --lime: #cbef67;
+  --lime-deep: #b6dd4a;
+  --red: #d93a3f;
+  --red-wash: #fdecec;
+  --ease: cubic-bezier(.16, 1, .3, 1);
+  --pad: clamp(1.25rem, 4vw, 3rem);
+}
+
+body { margin: 0; }

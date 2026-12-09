@@ -1,0 +1,145 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-12-02T15:31:29Z",
+  "title": "Design System: Huquqim AI",
+  "extensions": {
+    "colorMeta": {
+      "ink": { "role": "neutral", "displayName": "Ink", "canonical": "#17181e", "tonalRamp": ["#0c0d11", "#17181e", "#2b2d36", "#3b3d46", "#5d6070", "#8a8d9c", "#c4c6d0", "#eceef3"] },
+      "ink-2": { "role": "neutral", "displayName": "Ink Soft", "canonical": "#3b3d46" },
+      "muted": { "role": "neutral", "displayName": "Muted Slate", "canonical": "#5d6070" },
+      "paper": { "role": "neutral", "displayName": "Paper", "canonical": "#ffffff" },
+      "mist": { "role": "neutral", "displayName": "Cool Mist", "canonical": "#f3f4fa", "tonalRamp": ["#2a2d3d", "#4a4e66", "#717690", "#9da1b8", "#c5c9dc", "#cdd1e3", "#e4e6ef", "#f3f4fa"] },
+      "line": { "role": "neutral", "displayName": "Hairline", "canonical": "#e4e6ef" },
+      "line-strong": { "role": "neutral", "displayName": "Strong Hairline", "canonical": "#cdd1e3" },
+      "action-blue": { "role": "primary", "displayName": "Action Blue", "canonical": "#2f53f5", "tonalRamp": ["#0d1a5c", "#16288f", "#2343d8", "#2f53f5", "#5c78f7", "#8ea2fa", "#c3cefc", "#e9edfe"] },
+      "action-blue-deep": { "role": "primary", "displayName": "Action Blue Deep", "canonical": "#2343d8" },
+      "confirmed-lime": { "role": "secondary", "displayName": "Confirmed Lime", "canonical": "#cbef67", "tonalRamp": ["#2f3a0c", "#4f6214", "#7a9824", "#9fc236", "#b6dd4a", "#cbef67", "#e1f6a6", "#f4fbdc"] },
+      "confirmed-lime-deep": { "role": "secondary", "displayName": "Confirmed Lime Deep", "canonical": "#b6dd4a" },
+      "escalate-red": { "role": "tertiary", "displayName": "Escalate Red", "canonical": "#d93a3f", "tonalRamp": ["#4a0e10", "#7a1a1d", "#ad282c", "#d93a3f", "#e4676b", "#ee9a9c", "#f7cdce", "#fdecec"] },
+      "escalate-red-wash": { "role": "tertiary", "displayName": "Escalate Wash", "canonical": "#fdecec" },
+      "night-raised": { "role": "neutral", "displayName": "Night Raised", "canonical": "#22232b" },
+      "night-rule": { "role": "neutral", "displayName": "Night Rule", "canonical": "#3a3c47" },
+      "night-text": { "role": "neutral", "displayName": "Night Text", "canonical": "#f4f5f8" },
+      "night-muted": { "role": "neutral", "displayName": "Night Muted", "canonical": "#b4b7c4" }
+    },
+    "typographyMeta": {
+      "display": { "displayName": "Display", "purpose": "Hero headline only, max 17ch; drops to clamp(2.25rem, 1.4rem + 4.2vw, 2.75rem) under 48rem." },
+      "headline": { "displayName": "Headline", "purpose": "Section titles; closing panel uses clamp(1.75rem, 1.2rem + 1.6vw, 2.625rem)." },
+      "card-title": { "displayName": "Card Title", "purpose": "Journey card titles." },
+      "title": { "displayName": "Title", "purpose": "List-row and column headings." },
+      "lead": { "displayName": "Lead", "purpose": "Hero subhead, max 68ch, ink-soft." },
+      "body": { "displayName": "Body", "purpose": "Running text; ss01 and cv11 on; reading copy held to 40-56ch." },
+      "label": { "displayName": "Label", "purpose": "Nav, switch, state badges, captions, small subheads; sentence case, 0.8125-0.9375rem." }
+    },
+    "shadows": [
+      { "name": "switch-lift", "value": "0 1px 3px rgb(23 24 30 / .12)", "purpose": "Active locale button." },
+      { "name": "message-lift", "value": "0 6px 18px -12px rgb(23 24 30 / .25)", "purpose": "The person's message bubble in the case strip." },
+      { "name": "article-lift", "value": "0 18px 40px -24px rgb(23 24 30 / .35)", "purpose": "Law article card, the deepest lift, end of the case." },
+      { "name": "action-glow", "value": "0 8px 20px -8px rgb(47 83 245 / .55)", "purpose": "Blue primary pill at rest." },
+      { "name": "action-glow-hover", "value": "0 12px 26px -10px rgb(47 83 245 / .6)", "purpose": "Blue primary pill on hover." }
+    ],
+    "motion": [
+      { "name": "ease", "value": "cubic-bezier(.16, 1, .3, 1)", "purpose": "Shared ease for all transitions and keyframes." },
+      { "name": "state-transition", "value": ".2s", "purpose": "Background, colour and shadow changes on controls." },
+      { "name": "fact-confirm", "value": "lp-in .45s / lp-out .3s / border .6s, staggered .7s, 1.15s, 1.6s", "purpose": "Fact chips swap proposed to confirmed in order on load." },
+      { "name": "article-resolve", "value": ".8s at 1.9s delay: opacity .55, blur 4px, translateY 6px to rest", "purpose": "Law article card resolves after the facts confirm." },
+      { "name": "reduced-motion", "value": "animation-duration 1ms, delay 0, transitions none", "purpose": "Reduced motion shows the final confirmed state immediately." }
+    ],
+    "breakpoints": [
+      { "name": "tablet", "value": "64rem" },
+      { "name": "phone", "value": "48rem" },
+      { "name": "narrow", "value": "26rem" }
+    ]
+  },
+  "components": [
+    {
+      "name": "Primary Button",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "Continue with Google: the single primary action, blue pill with a white disc holding the Google mark.",
+      "html": "<a class=\"ds-btn-primary\" href=\"#\"><span class=\"ds-btn-primary-mark\"><svg viewBox=\"0 0 48 48\" width=\"20\" height=\"20\" aria-hidden=\"true\"><path fill=\"#EA4335\" d=\"M24 9.5c3.5 0 6.6 1.2 9.1 3.6l6.8-6.8C35.8 2.4 30.3 0 24 0 14.6 0 6.6 5.4 2.6 13.2l7.9 6.2C12.4 13.6 17.7 9.5 24 9.5z\"/><path fill=\"#4285F4\" d=\"M46.1 24.5c0-1.6-.1-3.1-.4-4.5H24v9h12.4c-.5 2.9-2.2 5.3-4.6 6.9l7.4 5.7c4.3-4 6.9-9.9 6.9-17.1z\"/><path fill=\"#FBBC05\" d=\"M10.5 28.6c-.5-1.4-.8-3-.8-4.6s.3-3.2.8-4.6l-7.9-6.2C.9 16.6 0 20.2 0 24s.9 7.4 2.6 10.8l7.9-6.2z\"/><path fill=\"#34A853\" d=\"M24 48c6.5 0 11.9-2.1 15.9-5.8l-7.4-5.7c-2.1 1.4-4.8 2.3-8.5 2.3-6.3 0-11.6-4.1-13.5-9.8l-7.9 6.2C6.6 42.6 14.6 48 24 48z\"/></svg></span><span>Google bilan davom etish</span></a>",
+      "css": ".ds-btn-primary { display: inline-flex; align-items: center; gap: .875rem; min-height: 3.5rem; padding: .375rem 1.75rem .375rem .375rem; border-radius: 999px; background: #2f53f5; color: #fff; text-decoration: none; font-family: Onest, system-ui, sans-serif; font-weight: 600; font-size: 1.0625rem; box-shadow: 0 8px 20px -8px rgb(47 83 245 / .55); transition: background .2s cubic-bezier(.16,1,.3,1), box-shadow .2s cubic-bezier(.16,1,.3,1), transform .2s cubic-bezier(.16,1,.3,1); } .ds-btn-primary:hover { background: #2343d8; box-shadow: 0 12px 26px -10px rgb(47 83 245 / .6); } .ds-btn-primary:active { transform: translateY(1px); } .ds-btn-primary:focus-visible { outline: 3px solid #2f53f5; outline-offset: 3px; } .ds-btn-primary-mark { display: grid; place-items: center; width: 2.75rem; height: 2.75rem; border-radius: 50%; background: #fff; }"
+    },
+    {
+      "name": "Dark Button",
+      "kind": "button",
+      "refersTo": "button-dark",
+      "description": "Sign-in pill in the header.",
+      "html": "<a class=\"ds-btn-dark\" href=\"#\">Kirish</a>",
+      "css": ".ds-btn-dark { display: inline-flex; align-items: center; min-height: 2.75rem; padding-inline: 1.25rem; border-radius: 999px; background: #17181e; color: #fff; text-decoration: none; font-family: Onest, system-ui, sans-serif; font-weight: 600; font-size: .9375rem; transition: background .2s cubic-bezier(.16,1,.3,1); } .ds-btn-dark:hover { background: #2b2d36; } .ds-btn-dark:focus-visible { outline: 3px solid #2f53f5; outline-offset: 3px; }"
+    },
+    {
+      "name": "Locale Switch",
+      "kind": "nav",
+      "refersTo": "locale-switch",
+      "description": "Three-way UZ / ЎЗ / RU toggle; pressed button lifts to paper.",
+      "html": "<div class=\"ds-switch\" role=\"group\" aria-label=\"Til\"><button type=\"button\" aria-pressed=\"true\">O‘z</button><button type=\"button\" aria-pressed=\"false\">Ўз</button><button type=\"button\" aria-pressed=\"false\">Ру</button></div>",
+      "css": ".ds-switch { display: inline-flex; padding: .1875rem; border-radius: 999px; background: #f3f4fa; } .ds-switch button { border: 0; background: transparent; color: #5d6070; font-family: Onest, system-ui, sans-serif; font-size: .8125rem; font-weight: 600; min-width: 2.75rem; min-height: 2.75rem; border-radius: 999px; cursor: pointer; transition: background .2s cubic-bezier(.16,1,.3,1), color .2s cubic-bezier(.16,1,.3,1); } .ds-switch button:hover { color: #17181e; } .ds-switch button[aria-pressed=\"true\"] { background: #fff; color: #17181e; box-shadow: 0 1px 3px rgb(23 24 30 / .12); } .ds-switch button:focus-visible { outline: 3px solid #2f53f5; outline-offset: 3px; }"
+    },
+    {
+      "name": "Fact Chip",
+      "kind": "chip",
+      "refersTo": "fact-chip",
+      "description": "A proposed fact the person confirms; badge swaps from dashed proposed to lime confirmed.",
+      "html": "<div class=\"ds-fact\"><span class=\"ds-fact-field\">Oy</span><strong>Oktabr</strong><span class=\"ds-state ds-state-proposed\">Taklif</span></div><div class=\"ds-fact ds-fact-confirmed\"><span class=\"ds-fact-field\">Yil</span><strong>2026</strong><span class=\"ds-state ds-state-confirmed\"><svg viewBox=\"0 0 24 24\" width=\"16\" height=\"16\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.75\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"m5 12.5 4.5 4.5L19 7.5\"/></svg>Tasdiqlandi</span></div>",
+      "css": ".ds-fact { display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: .75rem; margin-bottom: .5rem; background: #fff; border: 1px solid #e4e6ef; border-radius: 999px; padding: .5rem .5rem .5rem 1.125rem; min-height: 3.5rem; font-family: Onest, system-ui, sans-serif; font-size: 1.125rem; color: #17181e; } .ds-fact-confirmed { border-color: #b6dd4a; } .ds-fact-field { color: #5d6070; font-size: .9375rem; } .ds-fact strong { font-weight: 600; } .ds-state { display: inline-flex; align-items: center; gap: .25rem; padding: .25rem .625rem; border-radius: 999px; font-size: .875rem; font-weight: 600; } .ds-state-proposed { color: #5d6070; border: 1px dashed #cdd1e3; } .ds-state-confirmed { color: #17181e; background: #cbef67; }"
+    },
+    {
+      "name": "Law Article Card",
+      "kind": "card",
+      "refersTo": "article-card",
+      "description": "End of the case: act name, article number, verbatim quote in guillemets, blue source link.",
+      "html": "<article class=\"ds-article\"><header><span>Mehnat kodeksi</span><strong>253-modda</strong></header><blockquote lang=\"uz-Latn\">Xodimlarga ish haqi to‘lash muddatlari jamoa shartnomasida yoki ichki hujjatda belgilanadi …</blockquote><a class=\"ds-source-link\" href=\"#\">LexUZ’da ochish<svg viewBox=\"0 0 24 24\" width=\"18\" height=\"18\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.75\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M8 16 16 8M9.5 8H16v6.5\"/></svg></a></article>",
+      "css": ".ds-article { background: #fff; border: 1px solid #e4e6ef; border-radius: 1.25rem; padding: 1.25rem 1.375rem 1.125rem; box-shadow: 0 18px 40px -24px rgb(23 24 30 / .35); font-family: Onest, system-ui, sans-serif; color: #17181e; max-width: 28rem; } .ds-article header { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: .25rem 1rem; padding-bottom: .875rem; border-bottom: 1px solid #e4e6ef; } .ds-article header span { color: #5d6070; font-size: .9375rem; } .ds-article header strong { font-size: 1.5rem; letter-spacing: -.02em; font-weight: 650; } .ds-article blockquote { margin: .875rem 0 0; font-size: 1.0625rem; line-height: 1.6; } .ds-article blockquote::before { content: '«'; } .ds-article blockquote::after { content: '»'; } .ds-source-link { display: inline-flex; align-items: center; gap: .25rem; margin-top: .875rem; min-height: 2.75rem; color: #2f53f5; font-weight: 600; text-decoration: none; } .ds-source-link:hover { text-decoration: underline; } .ds-source-link:focus-visible { outline: 3px solid #2f53f5; outline-offset: 3px; border-radius: 6px; }"
+    },
+    {
+      "name": "State Row",
+      "kind": "custom",
+      "refersTo": "state-escalate",
+      "description": "Hairline-ruled list rows led by a 44px marker in the shared state vocabulary.",
+      "html": "<ul class=\"ds-points\"><li><span class=\"ds-mark ds-mark-confirmed\"><svg viewBox=\"0 0 24 24\" width=\"24\" height=\"24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.75\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"m5 12.5 4.5 4.5L19 7.5\"/></svg></span><div><h3>Faktlarni siz tasdiqlaysiz</h3><p>Har bir fakt tasdiqlanmaguncha taklif bo‘lib qoladi.</p></div></li><li><span class=\"ds-mark ds-mark-proposed\"><svg viewBox=\"0 0 24 24\" width=\"24\" height=\"24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.75\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><circle cx=\"12\" cy=\"12\" r=\"8.5\"/><path d=\"M9.6 9.4a2.5 2.5 0 1 1 3.4 2.3c-.6.3-1 .8-1 1.5v.3M12 16.6v.1\"/></svg></span><div><h3>Bir vaqtda bitta savol</h3><p>«Bilmayman» deb javob berish ham mumkin.</p></div></li><li><span class=\"ds-mark ds-mark-escalate\"><svg viewBox=\"0 0 24 24\" width=\"24\" height=\"24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.75\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><circle cx=\"12\" cy=\"8\" r=\"3.5\"/><path d=\"M5 20c.8-3.6 3.6-5.5 7-5.5s6.2 1.9 7 5.5\"/></svg></span><div><h3>Jiddiy holatda mutaxassis</h3><p>Xavfli vaziyatlar odamlarga yo‘naltiriladi.</p></div></li></ul>",
+      "css": ".ds-points { list-style: none; margin: 0; padding: 0; font-family: Onest, system-ui, sans-serif; color: #17181e; } .ds-points li { display: grid; grid-template-columns: auto 1fr; gap: 1.25rem; padding-block: 1.625rem; border-top: 1px solid #e4e6ef; } .ds-points li:last-child { border-bottom: 1px solid #e4e6ef; } .ds-points h3 { margin: 0; font-size: 1.25rem; letter-spacing: -.015em; font-weight: 600; line-height: 1.3; } .ds-points p { margin: .375rem 0 0; color: #3b3d46; max-width: 56ch; } .ds-mark { display: grid; place-items: center; width: 2.75rem; height: 2.75rem; border-radius: 50%; color: #17181e; } .ds-mark-confirmed { background: #cbef67; } .ds-mark-proposed { border: 1.5px dashed #cdd1e3; color: #5d6070; } .ds-mark-escalate { background: #fdecec; color: #d93a3f; }"
+    },
+    {
+      "name": "Journey Card",
+      "kind": "card",
+      "refersTo": "journey-card",
+      "description": "Flat paper panel on the mist band: title, body, asked questions, verbatim law.",
+      "html": "<article class=\"ds-journey\"><h3>To‘lanmagan ish haqi</h3><p class=\"ds-journey-body\">Oylik umuman yoki qisman to‘lanmagan bo‘lsa.</p><h4>Nimalar so‘raladi</h4><ul><li>Qaysi oy va yil uchun</li><li>Qancha to‘langan</li></ul></article>",
+      "css": ".ds-journey { background: #fff; border: 1px solid #e4e6ef; border-radius: 1.75rem; padding: clamp(1.5rem, 3vw, 2.5rem); font-family: Onest, system-ui, sans-serif; color: #17181e; max-width: 34rem; } .ds-journey h3 { margin: 0; font-size: clamp(1.625rem, 1.2rem + 1vw, 2.125rem); letter-spacing: -.03em; line-height: 1.1; font-weight: 650; } .ds-journey-body { margin: .75rem 0 0; color: #3b3d46; font-size: 1.125rem; } .ds-journey h4 { margin: 2rem 0 0; font-size: .9375rem; font-weight: 600; color: #5d6070; } .ds-journey ul { display: grid; gap: .5rem; margin: .75rem 0 0; padding: 0; list-style: none; } .ds-journey li { display: flex; gap: .75rem; align-items: baseline; } .ds-journey li::before { content: ''; flex: none; width: .5rem; height: .5rem; border-radius: 50%; border: 1.5px solid #17181e; transform: translateY(-.1em); }"
+    }
+  ],
+  "narrative": {
+    "northStar": "The Confirmed Fact",
+    "overview": "The system is a calm, white, almost administrative surface in which colour is reserved for meaning. Ink type on paper and cool mist carries everything that is merely information; a colour appears only when something is actionable (blue), has been confirmed by the person (lime), or has to go to a human (red). The page proves the mechanism instead of claiming it, so the signature is a demonstration, not an illustration: a case strip where a person's words become fact chips that turn from outlined proposals into lime confirmations, ending in a card that quotes the law verbatim.\n\nDensity is generous and editorial: large, tight, left-aligned display type; long reading measures held to 40–68ch; sections separated by whole background bands (paper, mist, ink) rather than by ornaments. Shapes are soft and friendly (pills and 20–28px panels) because the audience is stressed non-experts on small phones, but the rest of the surface is restrained: fine 1px lines, near-flat panels, no decoration that is not doing work.\n\nRejected by the direction contract: the scales-of-justice legal hero and the split hero with a chatbot screenshot.",
+    "keyCharacteristics": [
+      "White and mist ground, ink text, colour used only as state or action.",
+      "One Onest variable family, tight negative tracking at display sizes.",
+      "Pill controls and soft 20–28px panels with hairline #E4E6EF borders.",
+      "A three-state vocabulary shared by every surface: dashed outline = proposed, lime = confirmed, red wash = escalate.",
+      "Verbatim law quotes in «guillemets» with an explicit blue source link."
+    ],
+    "rules": [
+      { "name": "The Colour Means Something Rule", "body": "Blue is for actions and links, lime is for confirmed, red is for escalation. If an element is none of those, it is ink, slate, mist or paper. A lime or blue element that is not confirmed or actionable is a bug.", "section": "colors" },
+      { "name": "The Ink Over Lime Rule", "body": "Lime never carries white or slate text; content on lime is ink.", "section": "colors" },
+      { "name": "The Balanced Headline Rule", "body": "Headings use `text-wrap: balance`, paragraphs `text-wrap: pretty`.", "section": "typography" },
+      { "name": "The Verbatim Quote Rule", "body": "Law text is set as a blockquote in body size, wrapped in « », tagged with its source language and `cite` URL, and followed by a blue source link. Elided passages end in an explicit \"…\".", "section": "typography" },
+      { "name": "The Lift Follows The Story Rule", "body": "Shadow depth grows along the case: message (light), chips (flat, bordered), article (deepest). Do not give equal lift to every card.", "section": "elevation" }
+    ],
+    "dos": [
+      "**Do** keep blue (#2F53F5) for actions and links only, lime (#CBEF67) for confirmed only, red (#D93A3F) for escalation only.",
+      "**Do** show state with the shared vocabulary: dashed outline = proposed, lime = confirmed, red wash = escalate.",
+      "**Do** quote law verbatim in « », with `lang`, `cite` and a blue \"open on LexUZ\" link.",
+      "**Do** use pill controls at 44px minimum and 28px / 20px panel corners.",
+      "**Do** separate sections with full background bands (paper, mist, ink) instead of dividers or ornaments.",
+      "**Do** use the shared ease `cubic-bezier(.16, 1, .3, 1)` and collapse all motion under `prefers-reduced-motion`.",
+      "**Do** self-host every font and image; the CSP forbids third-party sources."
+    ],
+    "donts": [
+      "**Don't** use lime or blue as decoration, section backgrounds or emphasis.",
+      "**Don't** put white or slate text on lime.",
+      "**Don't** use a scales-of-justice legal hero or a split hero with a chatbot screenshot.",
+      "**Don't** add uppercase tracked kickers or eyebrows above headings; small labels are sentence-case muted 600."
+    ]
+  }
+}

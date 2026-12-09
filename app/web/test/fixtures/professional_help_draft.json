@@ -1,0 +1,88 @@
+[
+  {
+    "request_id": "50dc4be9-fd2a-4191-b746-f7b1de83905b",
+    "bundle_id": "1094ff820823fc01124dad51078379fbad5f4baf10d2b9fe6c4b507273db6571",
+    "state": "clarify",
+    "answer_level": "guided",
+    "draft": false,
+    "reason_code": null,
+    "question": {
+      "question_id": "75d66c5a-d0d6-4edb-a5cd-4e9c7d4d7c0d",
+      "field": "dismissal_reported",
+      "scope_id": "cf2e5be0-b48c-4521-a35c-3c3b3a24a923",
+      "allow_unknown": true,
+      "proposed_value": "yes",
+      "options": null,
+      "prompt": null
+    },
+    "facts": [
+      {
+        "fact_ref": "88147abf-6c55-430f-a6bb-f6ae9278db1f",
+        "scope_id": "cf2e5be0-b48c-4521-a35c-3c3b3a24a923",
+        "field": "dismissal_reported",
+        "value": "yes",
+        "status": "proposed",
+        "source": "keyword"
+      }
+    ],
+    "claims": [],
+    "next_action": null,
+    "channels": [],
+    "decision_id": "cbb45133-dc87-4f16-8553-9687effd21b6",
+    "superseded_decision_id": null,
+    "state_token": "fixture-state-professional_help_draft-1",
+    "expires_at": "2026-12-02T05:30:00Z"
+  },
+  {
+    "request_id": "568d4e36-5f55-48d5-9555-442f813c5200",
+    "bundle_id": "1094ff820823fc01124dad51078379fbad5f4baf10d2b9fe6c4b507273db6571",
+    "state": "professional_help",
+    "answer_level": "guided",
+    "draft": true,
+    "reason_code": "risk_dismissal",
+    "question": null,
+    "facts": [
+      {
+        "fact_ref": "7703d9ee-31a6-4d96-b009-e60b39c76af1",
+        "scope_id": "cf2e5be0-b48c-4521-a35c-3c3b3a24a923",
+        "field": "dismissal_reported",
+        "value": "yes",
+        "status": "confirmed",
+        "source": "user"
+      }
+    ],
+    "claims": [
+      {
+        "claim_id": "RISK-DISMISSAL-notice",
+        "text": "DRAFT – faqat demo uchun, yuridik maslahat emas. Bu holat bo‘yicha ko‘rib chiqilgan yo‘l-yo‘riq hali tayyor emas.",
+        "review_status": "draft",
+        "citations": [
+          {
+            "span_id": "lexuz:-6257288:uz_latn:0:153#cp:0:259",
+            "quote": "Xodimni ishdan chetlashtirish ish beruvchining buyrugʻi bilan rasmiylashtirilib, buyruq ushbu Kodeks 151-moddasining ikkinchi yoki uchinchi qismida nazarda tutilgan, xodimni ishdan chetlashtirish uchun asos boʻlib xizmat qilgan aniq sabab koʻrsatilishi kerak.",
+            "source_language": "uz_latn",
+            "act_title": "Oʻzbekiston Respublikasining Mehnat kodeksi",
+            "article_locator": "153-modda",
+            "source_url": "https://lex.uz/uz/docs/-6257288"
+          }
+        ]
+      }
+    ],
+    "next_action": {
+      "id": "pending_review",
+      "text": "Ko‘rib chiqish kutilmoqda."
+    },
+    "channels": [
+      {
+        "channel_id": "demo-referral",
+        "kind": "website",
+        "destination": "https://example.invalid/referral",
+        "label": "Namuna maslahat markazi"
+      }
+    ],
+    "decision_id": "dfc684ce-de94-49ce-a4aa-7fc9a2381e4a",
+    "superseded_decision_id": null,
+    "state_token": "fixture-state-professional_help_draft-2",
+    "expires_at": "2026-12-02T05:30:00Z"
+  }
+]

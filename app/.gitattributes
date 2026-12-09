@@ -1,0 +1,10 @@
+* text=auto eol=lf
+*.json text eol=lf
+*.jsonl text eol=lf
+*.go text eol=lf
+*.ts text eol=lf
+*.tsx text eol=lf
+*.sql text eol=lf
+*.md text eol=lf
+contracts/*.json text eol=lf
+contracts/fixtures/** -text

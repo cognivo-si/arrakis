@@ -1,0 +1,76 @@
+[
+  {
+    "request_id": "934a50cb-f6e2-42b2-8ca8-803721fc8cf9",
+    "bundle_id": "1094ff820823fc01124dad51078379fbad5f4baf10d2b9fe6c4b507273db6571",
+    "state": "clarify",
+    "answer_level": "general",
+    "draft": false,
+    "reason_code": null,
+    "question": {
+      "question_id": "2bc34a8f-49c6-417b-b8ed-132162c414cd",
+      "field": "general_follow_up",
+      "scope_id": null,
+      "allow_unknown": true,
+      "proposed_value": null,
+      "options": null,
+      "prompt": "Ijara shartnomasi yozma tuzilganmi?"
+    },
+    "facts": [],
+    "claims": [
+      {
+        "claim_id": "2a73e34c-30c3-46b5-8840-722369eaddc5",
+        "text": "Uy egasi shartnomani bekor qilishdan oldin yozma ogohlantirishi kerak.",
+        "review_status": "general",
+        "citations": [
+          {
+            "span_id": "92e575ea-8ecb-4e4d-bb90-689e910b55fe",
+            "quote": "kamida bir oy oldin yozma ogohlantiradi",
+            "source_language": "uz_latn",
+            "act_title": "Synthetic housing act",
+            "article_locator": "7-modda",
+            "source_url": "https://example.invalid/housing/7"
+          }
+        ]
+      }
+    ],
+    "next_action": null,
+    "channels": [],
+    "decision_id": "4a41782f-30c4-4270-b41a-83e941aac44a",
+    "superseded_decision_id": null,
+    "state_token": "fixture-state-general_follow_up-1",
+    "expires_at": "2026-12-02T05:30:00Z"
+  },
+  {
+    "request_id": "b13da003-7f0d-4e3d-a8a9-efbd3fd972af",
+    "bundle_id": "1094ff820823fc01124dad51078379fbad5f4baf10d2b9fe6c4b507273db6571",
+    "state": "guide",
+    "answer_level": "general",
+    "draft": false,
+    "reason_code": null,
+    "question": null,
+    "facts": [],
+    "claims": [
+      {
+        "claim_id": "1a47d0d0-4acb-42f4-8c97-407cff505e35",
+        "text": "Uy egasi shartnomani bekor qilishdan oldin yozma ogohlantirishi kerak.",
+        "review_status": "general",
+        "citations": [
+          {
+            "span_id": "92e575ea-8ecb-4e4d-bb90-689e910b55fe",
+            "quote": "kamida bir oy oldin yozma ogohlantiradi",
+            "source_language": "uz_latn",
+            "act_title": "Synthetic housing act",
+            "article_locator": "7-modda",
+            "source_url": "https://example.invalid/housing/7"
+          }
+        ]
+      }
+    ],
+    "next_action": null,
+    "channels": [],
+    "decision_id": "190b45b0-e32b-4d70-b9e7-a60e79e3a688",
+    "superseded_decision_id": null,
+    "state_token": "fixture-state-general_follow_up-2",
+    "expires_at": "2026-12-02T05:30:00Z"
+  }
+]

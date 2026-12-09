@@ -1,0 +1,460 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "description": "professional_help rules are risk triggers evaluated before clarify. They are never a source of clarify questions.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "rule_id",
+    "journey",
+    "risk",
+    "revision",
+    "status",
+    "fact_predicates",
+    "required_facts",
+    "date_basis",
+    "evidence_groups",
+    "permitted_claim_ids",
+    "next_action_id",
+    "locales",
+    "claim_renderings"
+  ],
+  "properties": {
+    "rule_id": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9_-]{1,64}$"
+    },
+    "journey": {
+      "enum": [
+        "wages",
+        "purchase"
+      ]
+    },
+    "risk": {
+      "enum": [
+        "normal",
+        "professional_help"
+      ]
+    },
+    "revision": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 2147483647
+    },
+    "status": {
+      "enum": [
+        "draft",
+        "approved",
+        "withdrawn"
+      ]
+    },
+    "fact_predicates": {
+      "type": "array",
+      "items": {
+        "$ref": "#/definitions/predicate"
+      },
+      "uniqueItems": true
+    },
+    "required_facts": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "pattern": "^[a-z][a-z0-9_]{0,63}$"
+      },
+      "uniqueItems": true
+    },
+    "date_basis": {
+      "anyOf": [
+        {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_]{0,63}$"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "evidence_groups": {
+      "type": "array",
+      "items": {
+        "type": "array",
+        "items": {
+          "$ref": "#/definitions/span"
+        },
+        "minItems": 1,
+        "uniqueItems": true
+      },
+      "minItems": 1,
+      "uniqueItems": true
+    },
+    "permitted_claim_ids": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "pattern": "^[A-Za-z0-9_-]{1,64}$"
+      },
+      "minItems": 1,
+      "uniqueItems": true
+    },
+    "next_action_id": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9_-]{1,64}$"
+    },
+    "locales": {
+      "type": "array",
+      "items": {
+        "enum": [
+          "uz_latn",
+          "uz_cyrl",
+          "ru"
+        ]
+      },
+      "minItems": 1,
+      "uniqueItems": true
+    },
+    "claim_renderings": {
+      "type": "array",
+      "items": {
+        "$ref": "#/definitions/rendering"
+      },
+      "minItems": 1
+    }
+  },
+  "definitions": {
+    "predicate": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "field",
+        "op"
+      ],
+      "properties": {
+        "field": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_]{0,63}$"
+        },
+        "op": {
+          "enum": [
+            "eq",
+            "in",
+            "known",
+            "date_in_interval"
+          ]
+        },
+        "value": {
+          "anyOf": [
+            {
+              "type": [
+                "string",
+                "integer",
+                "boolean"
+              ]
+            },
+            {
+              "type": "array",
+              "items": {
+                "type": [
+                  "string",
+                  "integer",
+                  "boolean"
+                ]
+              },
+              "minItems": 1,
+              "uniqueItems": true
+            }
+          ]
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "op": {
+                "const": "eq"
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "value"
+            ],
+            "properties": {
+              "value": {
+                "type": [
+                  "string",
+                  "integer",
+                  "boolean"
+                ]
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "op": {
+                "const": "in"
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "value"
+            ],
+            "properties": {
+              "value": {
+                "type": "array",
+                "items": {
+                  "type": [
+                    "string",
+                    "integer",
+                    "boolean"
+                  ]
+                },
+                "minItems": 1,
+                "uniqueItems": true
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "op": {
+                "enum": [
+                  "known",
+                  "date_in_interval"
+                ]
+              }
+            }
+          },
+          "then": {
+            "not": {
+              "required": [
+                "value"
+              ]
+            }
+          }
+        }
+      ]
+    },
+    "span": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "provision_version_id",
+        "start_cp",
+        "end_cp"
+      ],
+      "properties": {
+        "provision_version_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "start_cp": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 2147483647
+        },
+        "end_cp": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 2147483647
+        }
+      }
+    },
+    "rendering": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "claim_id",
+        "locale",
+        "text",
+        "review_status"
+      ],
+      "properties": {
+        "claim_id": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9_-]{1,64}$"
+        },
+        "revision": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 2147483647
+        },
+        "locale": {
+          "enum": [
+            "uz_latn",
+            "uz_cyrl",
+            "ru"
+          ]
+        },
+        "text": {
+          "type": "string",
+          "minLength": 1
+        },
+        "review_status": {
+          "enum": [
+            "draft",
+            "approved"
+          ]
+        }
+      }
+    },
+    "mlFixtureV1": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "rule_id",
+        "journey",
+        "risk",
+        "citations",
+        "claim_id",
+        "claim_text",
+        "conditions",
+        "date_basis",
+        "required_fields",
+        "review"
+      ],
+      "properties": {
+        "rule_id": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9_-]{1,64}$"
+        },
+        "journey": {
+          "enum": [
+            "wages",
+            "purchase"
+          ]
+        },
+        "risk": {
+          "enum": [
+            "normal",
+            "professional_help"
+          ]
+        },
+        "citations": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "provision_version_id",
+              "part_locator",
+              "quote_start",
+              "quote_end"
+            ],
+            "properties": {
+              "provision_version_id": {
+                "type": "string",
+                "minLength": 1
+              },
+              "part_locator": {
+                "type": "string",
+                "minLength": 1
+              },
+              "quote_start": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 2147483647
+              },
+              "quote_end": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 2147483647
+              }
+            }
+          },
+          "minItems": 1,
+          "uniqueItems": true
+        },
+        "claim_id": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9_-]{1,64}$"
+        },
+        "claim_text": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "uz_latn",
+            "uz_cyrl",
+            "ru"
+          ],
+          "properties": {
+            "uz_latn": {
+              "type": "string",
+              "minLength": 1
+            },
+            "uz_cyrl": {
+              "type": "string",
+              "minLength": 1
+            },
+            "ru": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        },
+        "conditions": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/predicate"
+          },
+          "uniqueItems": true
+        },
+        "date_basis": {
+          "anyOf": [
+            {
+              "type": "string",
+              "pattern": "^[a-z][a-z0-9_]{0,63}$"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "required_fields": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9_]{0,63}$"
+          },
+          "uniqueItems": true
+        },
+        "review": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "owner",
+            "reviewed_at",
+            "status",
+            "translation_reviewed_by"
+          ],
+          "properties": {
+            "owner": {
+              "type": "string",
+              "minLength": 1
+            },
+            "reviewed_at": {
+              "type": "string",
+              "format": "date-time"
+            },
+            "status": {
+              "enum": [
+                "draft",
+                "approved"
+              ]
+            },
+            "translation_reviewed_by": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "minLength": 1
+              },
+              "uniqueItems": true
+            }
+          }
+        }
+      }
+    }
+  }
+}

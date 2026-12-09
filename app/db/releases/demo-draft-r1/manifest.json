@@ -1,0 +1,29 @@
+{
+  "schema_version": "1",
+  "release_id": "demo-draft-r1",
+  "environment": "fixture",
+  "created_at": "2026-12-02T07:00:00Z",
+  "corpus_snapshot": "2026-11-21",
+  "files": [
+    {
+      "path": "provisions.jsonl",
+      "rows": 3,
+      "sha256": "ced788ab32218b9c792b7f1b9114402915448cf937bc39156cea6f5e026bc615"
+    },
+    {
+      "path": "rules.jsonl",
+      "rows": 3,
+      "sha256": "3c6bb854e7f42e4ff965ceb801559a94ed184012e694afeaf731f446b35ba63b"
+    },
+    {
+      "path": "channels.jsonl",
+      "rows": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "related_corpus.jsonl",
+      "rows": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    }
+  ]
+}

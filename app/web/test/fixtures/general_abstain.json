@@ -1,0 +1,26 @@
+[
+  {
+    "request_id": "48482d5d-d8a9-4eaf-a18d-e75006724b1b",
+    "bundle_id": "1094ff820823fc01124dad51078379fbad5f4baf10d2b9fe6c4b507273db6571",
+    "state": "professional_help",
+    "answer_level": "general",
+    "draft": false,
+    "reason_code": "general_abstain",
+    "question": null,
+    "facts": [],
+    "claims": [],
+    "next_action": null,
+    "channels": [
+      {
+        "channel_id": "help",
+        "kind": "website",
+        "destination": "https://example.invalid/help",
+        "label": "Namuna maslahat markazi"
+      }
+    ],
+    "decision_id": "b3032188-25d4-42e9-b7e8-58e109b03738",
+    "superseded_decision_id": null,
+    "state_token": "fixture-state-general_abstain-1",
+    "expires_at": "2026-12-02T05:30:00Z"
+  }
+]
