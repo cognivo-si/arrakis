@@ -21,6 +21,11 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--data-root", type=Path, default=DATA_ROOT)
     parser.add_argument("--device", default="cpu")
+    parser.add_argument("--query-expansion", action="store_true", help="turn the glossary on")
+    parser.add_argument("--rerank-depth", type=int, default=30)
+    parser.add_argument(
+        "--setups", default="bm25,hybrid,hybrid-rerank", help="comma-separated subset to run"
+    )
     args = parser.parse_args()
     data = args.data_root.resolve()
     corpus = data / CORPUS
@@ -37,22 +42,24 @@ def main() -> None:
         parser.error(f"expected 39 development questions, found {len(cases)}")
     output = Path(mkdtemp(prefix="retrieval-parity-", dir=data))
     print(f"Results directory: {output}", flush=True)
-    for name in ("bm25", "hybrid", "hybrid-rerank30"):
+    suffix = "-glossary" if args.query_expansion else ""
+    for setup in args.setups.split(","):
+        name = (f"hybrid-rerank{args.rerank_depth}" if setup == "hybrid-rerank" else setup) + suffix
         print(f"Running {name}...", flush=True)
-        rerank = name == "hybrid-rerank30"
+        rerank = setup == "hybrid-rerank"
         run = evaluate(
             corpus,
             cases,
             top_k=20,
             journey_scope="predicted",
-            retriever="bm25" if name == "bm25" else "hybrid",
+            retriever="bm25" if setup == "bm25" else "hybrid",
             vectors=vectors,
             model_dir=encoder,
             dense_device=args.device,
             reranker=CrossEncoderReranker(reranker, args.device) if rerank else None,
-            rerank_depth=30,
+            rerank_depth=args.rerank_depth,
             oracle_locale=False,
-            query_expansion=False,
+            query_expansion=args.query_expansion,
         )
         rows = [row for row in run.results if row.evidence_groups or row.required_provisions]
         if len(rows) != len(cases):
@@ -75,7 +82,8 @@ def main() -> None:
             "retrieval_revision": run.retrieval_revision,
             "journey_scope": run.journey_scope,
             "input_locale_mode": "detected",
-            "query_expansion": False,
+            "query_expansion": args.query_expansion,
+            "rerank_depth": args.rerank_depth if rerank else None,
             "coverage": {
                 group: {
                     "cases": len(members),
