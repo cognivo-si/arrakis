@@ -1,6 +1,41 @@
 # Huquqim AI
 
-Python code for Huquqim AI: it prepares Uzbek legislation from lex.uz, retrieves relevant articles, and checks that generated answers quote the official text exactly.
+Python code for Huquqim AI: it prepares Uzbek legislation from lex.uz, retrieves relevant articles, and checks that generated answers quote the official text exactly. The web app and Go API that serve it live in [`app/`](app/).
+
+## Run the demo (one command)
+
+```bash
+make huquqim-ai            # BM25 search
+make huquqim-ai HYBRID=1   # BM25 + bge-m3 search (better; needs the one-time index below)
+```
+
+This starts LM Studio's Qwen model, Postgres, the ML service, the Go API and the web app, checks each one, and opens <http://localhost:3002>. The first run also builds the law release and the search index (a few minutes). Answers take about 15–25 s on an M-series Mac.
+
+| Command | What it does |
+| --- | --- |
+| `make huquqim-ai-status` | Show what is running |
+| `make huquqim-ai-test` | End-to-end checks (`FULL=1` also sends one real question) |
+| `make huquqim-ai-logs` | Follow the ML, API and web logs |
+| `make huquqim-ai-stop` | Stop the ML service, API and web app (Postgres and LM Studio keep running) |
+| `make huquqim-ai-restart` | Stop, then start again |
+| `make huquqim-ai-hybrid-index` | One-time bge-m3 index for `HYBRID=1` (15–40 min; quit LM Studio first) |
+
+### Before the first run
+
+1. Tools: Docker Desktop (running), Go 1.27+, Node.js with npm, [uv](https://docs.astral.sh/uv/), `jq`, and [LM Studio](https://lmstudio.ai/) with `qwen/qwen3.5-9b` downloaded.
+2. Data folder (not in Git): `../huquqim-ai-data` next to this repository, or set `HUQUQIM_DATA=/path`. It must contain the LexUZ corpus at `lexuz/broad/sha256-16157a8b…/` (from `broad.zip`) and, for `HYBRID=1`, the bge-m3 model at `models/bge-m3/5617a9f6…/`.
+3. Settings: `cp app/.env.example app/.env`, then fill in the Postgres password (in `POSTGRES_PASSWORD` and `DATABASE_URL`), `STATE_TOKEN_KEY` and `ANALYZE_TOKEN` (any long random strings, e.g. `openssl rand -hex 32`).
+4. `make install` once, for the Python environment. Web dependencies install automatically on the first `make huquqim-ai`.
+
+### Demo questions that work well
+
+Press "Yangi holat" before each new topic, because a chat keeps its earlier messages as context.
+
+- `Ish beruvchi oktabr oyi uchun ish haqimni toʻlamadi`: a cited answer from the Labor Code
+- `kecha kimdir moshinamni oynasini sindirib qochib ketibdi`, then answer the follow-up question: Administrative Code art. 61², Criminal Code art. 173
+- `Ijaraga olgan kvartiramdan meni chiqarib yubormoqchi`: follow-up question, then housing articles
+
+Sign-in is off for the demo; `SIGN_IN=true` turns it on (Google sign-in needs `GOOGLE_*` in `app/.env`). Ports: `ML_PORT=8082 API_PORT=8090 WEB_PORT=3002`.
 
 ## Setup
 
@@ -23,6 +58,9 @@ make check     # lint, format check, type check, tests
 | `src/huquqim_ml/contracts/` | JSON Schemas shared with the full-stack project |
 | `src/huquqim_ml/common/` | Deterministic file writing, hashing, search-text normalization |
 | `src/huquqim_ml/cli.py` | Command line entry point |
+| `app/` | Go API (`app/api`), Next.js web app (`app/web`), Postgres migrations (`app/db`); see [`app/README.md`](app/README.md) |
+| `demo/` | Scripts behind `make huquqim-ai`: start, stop, status, smoke test |
+| `experiments/` | Retrieval comparison, embedder and reranker fine-tuning (`lab_rerank_train.py`) |
 | `tests/` | Tests, mirroring the package layout; synthetic fixtures in `tests/factories.py` |
 
 ## Data
@@ -267,8 +305,10 @@ base URL (including `/v1`), `HUQUQIM_MODEL` to its served model name, and
 `HUQUQIM_MODEL_REVISION` to the pinned weights revision. `HUQUQIM_MODEL_SERVER`
 defaults to `vllm`. Then use the Uvicorn command in the Analyze section.
 
-Go supplies the passages and verifies every returned citation. Responses include
-`model_revision` in the JSON and `X-Prompt-Version` in the headers. Empty evidence
+Go supplies the passages and decides the public outcome. Python applies verifier-v2
+to the model reply before returning verified claims, follow-ups, and plan steps.
+Responses include `model_revision` in the JSON and `X-Prompt-Version` and
+`X-Verifier-Version` in the headers. Empty evidence
 returns an abstention without a model call. Malformed model output also returns
 an abstention. The endpoint admits two concurrent requests per process, accepts
 bodies up to 1 MiB, and caps the end-to-end budget at 8 seconds. Go can pass a

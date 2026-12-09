@@ -81,6 +81,10 @@ def test_every_retriever_applies_journey_before_cutoff(mode: str, tmp_path: Path
     vectors = load_vectors(tmp_path, metadata, [WAGES, PURCHASE])
     dense = DenseIndex(vectors, {WAGES: "253", PURCHASE: "13"}, FakeEncoder())
     bm25 = Bm25Index({WAGES: "wages common", PURCHASE: "common common common"})
+    if mode == "hybrid":
+        full = search_ranked(bm25, dense, mode, "common", 2)
+        scoped = search_ranked(bm25, dense, mode, "common", 1, journey="wages")
+        assert scoped[0].score == full[1].score
     assert search_ranked(bm25, dense, mode, "common", 1)[0].provision_version_id == PURCHASE
     assert (
         search_ranked(bm25, dense, mode, "common", 1, journey="wages")[0].provision_version_id

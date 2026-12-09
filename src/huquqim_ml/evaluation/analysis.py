@@ -7,16 +7,13 @@ from typing import Any
 from huquqim_ml.analyze.mentions import Mention
 from huquqim_ml.analyze.service import TextAnalysis
 from huquqim_ml.evaluation.cases import ExpectedAnalysis
+from huquqim_ml.evaluation.stats import counted_rate
 
 
 @dataclass(frozen=True)
 class AnalysisResult:
     expected: ExpectedAnalysis
     predicted: TextAnalysis
-
-
-def _rate(hits: int, total: int) -> dict[str, int | float | None]:
-    return {"value": round(hits / total, 4) if total else None, "n": total}
 
 
 def _mention_keys(mentions: list[Mention]) -> set[tuple[str, str, int, int]]:
@@ -34,8 +31,10 @@ def summarize_analysis(results: Sequence[AnalysisResult]) -> dict[str, Any]:
     for label in ("purchase", "wages", "other"):
         correct = sum(expected == predicted == label for expected, predicted in journeys)
         by_journey[label] = {
-            "precision": _rate(correct, sum(predicted == label for _, predicted in journeys)),
-            "recall": _rate(correct, sum(expected == label for expected, _ in journeys)),
+            "precision": counted_rate(
+                correct, sum(predicted == label for _, predicted in journeys)
+            ),
+            "recall": counted_rate(correct, sum(expected == label for expected, _ in journeys)),
         }
 
     exact = predicted_count = expected_count = labeled_cases = 0
@@ -49,13 +48,13 @@ def summarize_analysis(results: Sequence[AnalysisResult]) -> dict[str, Any]:
             labeled_cases += 1
     return {
         "cases": len(results),
-        "journey_accuracy": _rate(sum(e == p for e, p in journeys), len(journeys)),
-        "domain_accuracy": _rate(sum(e == p for e, p in domains), len(domains)),
+        "journey_accuracy": counted_rate(sum(e == p for e, p in journeys), len(journeys)),
+        "domain_accuracy": counted_rate(sum(e == p for e, p in domains), len(domains)),
         "by_journey": by_journey,
         "mentions": {
             "labeled_cases": labeled_cases,
             "exact_matches": exact,
-            "precision": _rate(exact, predicted_count),
-            "recall": _rate(exact, expected_count),
+            "precision": counted_rate(exact, predicted_count),
+            "recall": counted_rate(exact, expected_count),
         },
     }

@@ -20,3 +20,6 @@ mlflow.db
 # Local environment
 .env
 .DS_Store
+
+# Local demo run (make huquqim-ai): logs, pid files, built binaries
+/.huquqim-run/

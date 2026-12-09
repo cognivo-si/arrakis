@@ -1,0 +1,75 @@
+[
+  {
+    "request_id": "6044656a-ba83-4171-b301-965cd1408534",
+    "bundle_id": "1094ff820823fc01124dad51078379fbad5f4baf10d2b9fe6c4b507273db6571",
+    "state": "clarify",
+    "answer_level": "guided",
+    "draft": false,
+    "reason_code": null,
+    "question": {
+      "question_id": "cf87f090-3003-401a-97d9-9a2fcb7b353c",
+      "field": "journey",
+      "scope_id": null,
+      "allow_unknown": true,
+      "proposed_value": null,
+      "options": [
+        "wages",
+        "purchase"
+      ],
+      "prompt": null
+    },
+    "facts": [],
+    "claims": [],
+    "next_action": null,
+    "channels": [],
+    "decision_id": "16dd76a6-9dd3-4920-9249-bffe2ac3b2fe",
+    "superseded_decision_id": null,
+    "state_token": "fixture-state-journey_unknown-1",
+    "expires_at": "2026-12-02T05:30:00Z"
+  },
+  {
+    "request_id": "53db21d6-1f62-4304-82b0-9615ea67307a",
+    "bundle_id": "1094ff820823fc01124dad51078379fbad5f4baf10d2b9fe6c4b507273db6571",
+    "state": "clarify",
+    "answer_level": "guided",
+    "draft": false,
+    "reason_code": null,
+    "question": {
+      "question_id": "cf87f090-3003-401a-97d9-9a2fcb7b353c",
+      "field": "journey",
+      "scope_id": null,
+      "allow_unknown": true,
+      "proposed_value": null,
+      "options": [
+        "wages",
+        "purchase"
+      ],
+      "prompt": null
+    },
+    "facts": [],
+    "claims": [],
+    "next_action": null,
+    "channels": [],
+    "decision_id": "990acc7d-855f-472a-bce3-3db7a1b46acc",
+    "superseded_decision_id": null,
+    "state_token": "fixture-state-journey_unknown-2",
+    "expires_at": "2026-12-02T05:30:00Z"
+  },
+  {
+    "request_id": "4a1d32be-1f8c-4092-94e0-abee648a9f00",
+    "bundle_id": "1094ff820823fc01124dad51078379fbad5f4baf10d2b9fe6c4b507273db6571",
+    "state": "limited",
+    "answer_level": "guided",
+    "draft": false,
+    "reason_code": "repeated_unknown",
+    "question": null,
+    "facts": [],
+    "claims": [],
+    "next_action": null,
+    "channels": [],
+    "decision_id": "b8b4670c-05fb-4684-a7cb-d877aad424cd",
+    "superseded_decision_id": null,
+    "state_token": "fixture-state-journey_unknown-3",
+    "expires_at": "2026-12-02T05:30:00Z"
+  }
+]

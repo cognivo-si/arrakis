@@ -1,0 +1,339 @@
+[
+  {
+    "request_id": "5bac59ed-4b2c-4aac-b0c3-c9ee63e11316",
+    "bundle_id": "1094ff820823fc01124dad51078379fbad5f4baf10d2b9fe6c4b507273db6571",
+    "state": "clarify",
+    "answer_level": "guided",
+    "draft": true,
+    "reason_code": null,
+    "question": {
+      "question_id": "c757c170-3588-4f70-bad3-e119e0c48765",
+      "field": "payment_month",
+      "scope_id": "54c78094-522f-4c1f-9ef0-fea07447c4d8",
+      "allow_unknown": true,
+      "proposed_value": 10,
+      "options": null,
+      "prompt": null
+    },
+    "facts": [
+      {
+        "fact_ref": "022eb88b-5f9a-4ff4-8b39-4e9b3e0dbf1c",
+        "scope_id": "54c78094-522f-4c1f-9ef0-fea07447c4d8",
+        "field": "payment_status",
+        "value": "partial",
+        "status": "proposed",
+        "source": "keyword"
+      },
+      {
+        "fact_ref": "bacfdb3b-c336-4b68-95c9-c3beb159ef9b",
+        "scope_id": "54c78094-522f-4c1f-9ef0-fea07447c4d8",
+        "field": "payment_month",
+        "value": 10,
+        "status": "proposed",
+        "source": "keyword"
+      }
+    ],
+    "claims": [],
+    "next_action": null,
+    "channels": [],
+    "decision_id": "5f3de146-b990-4c78-8b7d-a1fe1dbaa1b4",
+    "superseded_decision_id": null,
+    "state_token": "fixture-state-wages_uz_latn-1",
+    "expires_at": "2026-12-02T05:30:00Z"
+  },
+  {
+    "request_id": "11df4a50-96cf-41ae-8c26-aab5ec579af5",
+    "bundle_id": "1094ff820823fc01124dad51078379fbad5f4baf10d2b9fe6c4b507273db6571",
+    "state": "clarify",
+    "answer_level": "guided",
+    "draft": true,
+    "reason_code": null,
+    "question": {
+      "question_id": "d86e57e9-dfcc-4e1f-ba09-29ffe27e4258",
+      "field": "payment_year",
+      "scope_id": "54c78094-522f-4c1f-9ef0-fea07447c4d8",
+      "allow_unknown": true,
+      "proposed_value": null,
+      "options": null,
+      "prompt": null
+    },
+    "facts": [
+      {
+        "fact_ref": "022eb88b-5f9a-4ff4-8b39-4e9b3e0dbf1c",
+        "scope_id": "54c78094-522f-4c1f-9ef0-fea07447c4d8",
+        "field": "payment_status",
+        "value": "partial",
+        "status": "proposed",
+        "source": "keyword"
+      },
+      {
+        "fact_ref": "bacfdb3b-c336-4b68-95c9-c3beb159ef9b",
+        "scope_id": "54c78094-522f-4c1f-9ef0-fea07447c4d8",
+        "field": "payment_month",
+        "value": 10,
+        "status": "confirmed",
+        "source": "user"
+      }
+    ],
+    "claims": [],
+    "next_action": null,
+    "channels": [],
+    "decision_id": "cc09d263-f469-42b5-a1c2-15441058cbc1",
+    "superseded_decision_id": null,
+    "state_token": "fixture-state-wages_uz_latn-2",
+    "expires_at": "2026-12-02T05:30:00Z"
+  },
+  {
+    "request_id": "c7259c28-b3b0-49a0-873c-25496c3c3149",
+    "bundle_id": "1094ff820823fc01124dad51078379fbad5f4baf10d2b9fe6c4b507273db6571",
+    "state": "clarify",
+    "answer_level": "guided",
+    "draft": true,
+    "reason_code": null,
+    "question": {
+      "question_id": "d86e57e9-dfcc-4e1f-ba09-29ffe27e4258",
+      "field": "payment_year",
+      "scope_id": "54c78094-522f-4c1f-9ef0-fea07447c4d8",
+      "allow_unknown": true,
+      "proposed_value": null,
+      "options": null,
+      "prompt": null
+    },
+    "facts": [
+      {
+        "fact_ref": "bacfdb3b-c336-4b68-95c9-c3beb159ef9b",
+        "scope_id": "54c78094-522f-4c1f-9ef0-fea07447c4d8",
+        "field": "payment_month",
+        "value": 10,
+        "status": "confirmed",
+        "source": "user"
+      },
+      {
+        "fact_ref": "022eb88b-5f9a-4ff4-8b39-4e9b3e0dbf1c",
+        "scope_id": "54c78094-522f-4c1f-9ef0-fea07447c4d8",
+        "field": "payment_status",
+        "value": "partial",
+        "status": "confirmed",
+        "source": "user"
+      }
+    ],
+    "claims": [],
+    "next_action": null,
+    "channels": [],
+    "decision_id": "10f96b4a-177e-4295-856a-d6947aead3c7",
+    "superseded_decision_id": null,
+    "state_token": "fixture-state-wages_uz_latn-3",
+    "expires_at": "2026-12-02T05:30:00Z"
+  },
+  {
+    "request_id": "dbba276e-1487-4dda-ab97-a219d82c8011",
+    "bundle_id": "1094ff820823fc01124dad51078379fbad5f4baf10d2b9fe6c4b507273db6571",
+    "state": "clarify",
+    "answer_level": "guided",
+    "draft": true,
+    "reason_code": null,
+    "question": {
+      "question_id": "d86e57e9-dfcc-4e1f-ba09-29ffe27e4258",
+      "field": "payment_year",
+      "scope_id": "54c78094-522f-4c1f-9ef0-fea07447c4d8",
+      "allow_unknown": true,
+      "proposed_value": 2026,
+      "options": null,
+      "prompt": null
+    },
+    "facts": [
+      {
+        "fact_ref": "bacfdb3b-c336-4b68-95c9-c3beb159ef9b",
+        "scope_id": "54c78094-522f-4c1f-9ef0-fea07447c4d8",
+        "field": "payment_month",
+        "value": 10,
+        "status": "confirmed",
+        "source": "user"
+      },
+      {
+        "fact_ref": "022eb88b-5f9a-4ff4-8b39-4e9b3e0dbf1c",
+        "scope_id": "54c78094-522f-4c1f-9ef0-fea07447c4d8",
+        "field": "payment_status",
+        "value": "partial",
+        "status": "confirmed",
+        "source": "user"
+      },
+      {
+        "fact_ref": "6e6a2d23-ec2a-4eac-8e91-d36fd6682c0c",
+        "scope_id": "54c78094-522f-4c1f-9ef0-fea07447c4d8",
+        "field": "payment_year",
+        "value": 2026,
+        "status": "proposed",
+        "source": "keyword"
+      }
+    ],
+    "claims": [],
+    "next_action": null,
+    "channels": [],
+    "decision_id": "3d46e21f-a226-400b-916c-1b57efa12e2b",
+    "superseded_decision_id": null,
+    "state_token": "fixture-state-wages_uz_latn-4",
+    "expires_at": "2026-12-02T05:30:00Z"
+  },
+  {
+    "request_id": "ca8cb659-f6d1-4bee-a696-ead8c417b4f6",
+    "bundle_id": "1094ff820823fc01124dad51078379fbad5f4baf10d2b9fe6c4b507273db6571",
+    "state": "guide",
+    "answer_level": "guided",
+    "draft": true,
+    "reason_code": null,
+    "question": null,
+    "facts": [
+      {
+        "fact_ref": "bacfdb3b-c336-4b68-95c9-c3beb159ef9b",
+        "scope_id": "54c78094-522f-4c1f-9ef0-fea07447c4d8",
+        "field": "payment_month",
+        "value": 10,
+        "status": "confirmed",
+        "source": "user"
+      },
+      {
+        "fact_ref": "022eb88b-5f9a-4ff4-8b39-4e9b3e0dbf1c",
+        "scope_id": "54c78094-522f-4c1f-9ef0-fea07447c4d8",
+        "field": "payment_status",
+        "value": "partial",
+        "status": "confirmed",
+        "source": "user"
+      },
+      {
+        "fact_ref": "6e6a2d23-ec2a-4eac-8e91-d36fd6682c0c",
+        "scope_id": "54c78094-522f-4c1f-9ef0-fea07447c4d8",
+        "field": "payment_year",
+        "value": 2026,
+        "status": "confirmed",
+        "source": "user"
+      }
+    ],
+    "claims": [
+      {
+        "claim_id": "W1-notice",
+        "text": "DRAFT – faqat demo uchun, yuridik maslahat emas. Bu holat bo‘yicha ko‘rib chiqilgan yo‘l-yo‘riq hali tayyor emas.",
+        "review_status": "draft",
+        "citations": [
+          {
+            "span_id": "lexuz:-6257288:uz_latn:0:253#cp:0:401",
+            "quote": "Xodimlarga ish haqi toʻlash muddatlari jamoa shartnomasida yoki ichki hujjatda, ular mavjud boʻlmaganda esa mehnat shartnomasida shart qilib koʻrsatilgan muddatlarda belgilanadi va har yarim oyda bir martadan kam boʻlishi mumkin emas. Xodimlarga oylik ish haqi, qoida tariqasida, oʻn olti kundan koʻp boʻlmagan tanaffus bilan ikki qismga boʻlingan holda (boʻnakda va qolgan qismi miqdorida) toʻlanadi.",
+            "source_language": "uz_latn",
+            "act_title": "Oʻzbekiston Respublikasining Mehnat kodeksi",
+            "article_locator": "253-modda",
+            "source_url": "https://lex.uz/uz/docs/-6257288"
+          }
+        ]
+      }
+    ],
+    "next_action": {
+      "id": "pending_review",
+      "text": "Ko‘rib chiqish kutilmoqda."
+    },
+    "channels": [],
+    "decision_id": "67043d14-3f0a-43ab-9bfd-f07b46df1286",
+    "superseded_decision_id": null,
+    "state_token": "fixture-state-wages_uz_latn-5",
+    "expires_at": "2026-12-02T05:30:00Z"
+  },
+  {
+    "request_id": "ebd550b4-3966-4581-9bc0-dbcd3c7ddd4d",
+    "bundle_id": "1094ff820823fc01124dad51078379fbad5f4baf10d2b9fe6c4b507273db6571",
+    "state": "clarify",
+    "answer_level": "guided",
+    "draft": true,
+    "reason_code": null,
+    "question": {
+      "question_id": "193b2c01-bfbf-46b0-adb8-1f0242515642",
+      "field": "payment_status",
+      "scope_id": "54c78094-522f-4c1f-9ef0-fea07447c4d8",
+      "allow_unknown": true,
+      "proposed_value": "full",
+      "options": null,
+      "prompt": null
+    },
+    "facts": [
+      {
+        "fact_ref": "bacfdb3b-c336-4b68-95c9-c3beb159ef9b",
+        "scope_id": "54c78094-522f-4c1f-9ef0-fea07447c4d8",
+        "field": "payment_month",
+        "value": 10,
+        "status": "confirmed",
+        "source": "user"
+      },
+      {
+        "fact_ref": "022eb88b-5f9a-4ff4-8b39-4e9b3e0dbf1c",
+        "scope_id": "54c78094-522f-4c1f-9ef0-fea07447c4d8",
+        "field": "payment_status",
+        "value": "partial",
+        "status": "confirmed",
+        "source": "user"
+      },
+      {
+        "fact_ref": "6e6a2d23-ec2a-4eac-8e91-d36fd6682c0c",
+        "scope_id": "54c78094-522f-4c1f-9ef0-fea07447c4d8",
+        "field": "payment_year",
+        "value": 2026,
+        "status": "confirmed",
+        "source": "user"
+      },
+      {
+        "fact_ref": "0bf1655c-8bfe-4918-90d0-91b0fcb9ff4f",
+        "scope_id": "54c78094-522f-4c1f-9ef0-fea07447c4d8",
+        "field": "payment_status",
+        "value": "full",
+        "status": "proposed",
+        "source": "keyword"
+      }
+    ],
+    "claims": [],
+    "next_action": null,
+    "channels": [],
+    "decision_id": "018c8643-a5e8-4ef5-9789-677e600ea68c",
+    "superseded_decision_id": null,
+    "state_token": "fixture-state-wages_uz_latn-6",
+    "expires_at": "2026-12-02T05:30:00Z"
+  },
+  {
+    "request_id": "743a10ba-1f3e-4d8d-915b-69dd06d12be6",
+    "bundle_id": "1094ff820823fc01124dad51078379fbad5f4baf10d2b9fe6c4b507273db6571",
+    "state": "limited",
+    "answer_level": "guided",
+    "draft": true,
+    "reason_code": "predicates_false",
+    "question": null,
+    "facts": [
+      {
+        "fact_ref": "bacfdb3b-c336-4b68-95c9-c3beb159ef9b",
+        "scope_id": "54c78094-522f-4c1f-9ef0-fea07447c4d8",
+        "field": "payment_month",
+        "value": 10,
+        "status": "confirmed",
+        "source": "user"
+      },
+      {
+        "fact_ref": "6e6a2d23-ec2a-4eac-8e91-d36fd6682c0c",
+        "scope_id": "54c78094-522f-4c1f-9ef0-fea07447c4d8",
+        "field": "payment_year",
+        "value": 2026,
+        "status": "confirmed",
+        "source": "user"
+      },
+      {
+        "fact_ref": "0bf1655c-8bfe-4918-90d0-91b0fcb9ff4f",
+        "scope_id": "54c78094-522f-4c1f-9ef0-fea07447c4d8",
+        "field": "payment_status",
+        "value": "full",
+        "status": "corrected",
+        "source": "user"
+      }
+    ],
+    "claims": [],
+    "next_action": null,
+    "channels": [],
+    "decision_id": "c239b7ed-a52a-4aed-a89d-17d6c0e938c4",
+    "superseded_decision_id": "67043d14-3f0a-43ab-9bfd-f07b46df1286",
+    "state_token": "fixture-state-wages_uz_latn-7",
+    "expires_at": "2026-12-02T05:30:00Z"
+  }
+]

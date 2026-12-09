@@ -103,7 +103,8 @@ def test_any_risk_flag_routes_to_professional_help() -> None:
 
     assert result.outcome == "professional_help"
     assert result.risk_flags == ("court", "deadline")
-    assert result.claims == ()
+    # The referral keeps the claims that passed verification beside it.
+    assert len(result.claims) == 1
 
 
 @pytest.mark.parametrize(

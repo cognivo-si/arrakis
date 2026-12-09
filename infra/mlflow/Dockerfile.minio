@@ -1,0 +1,9 @@
+FROM golang:1.25.8 AS build
+WORKDIR /src
+RUN git clone https://github.com/minio/minio.git . \
+    && git checkout --detach 9e49d5e7a648f00e26f2246f4dc28e6b07f8c84a \
+    && CGO_ENABLED=0 go build -o /minio .
+
+FROM alpine:3.22.3
+COPY --from=build /minio /usr/local/bin/minio
+ENTRYPOINT ["minio"]

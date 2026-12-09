@@ -1,0 +1,12 @@
+groups:
+  - name: huquqim
+    rules:
+      - alert: GenerateHighLatency
+        expr: histogram_quantile(0.95, sum by (le, setup_version) (rate(huquqim_request_seconds_bucket{endpoint="generate"}[10m]))) > 10
+        for: 10m
+      - alert: LowVerifiedClaimRate
+        expr: sum by (setup_version) (rate(huquqim_claims_total{result="kept"}[30m])) / sum by (setup_version) (rate(huquqim_claims_total[30m])) < 0.5
+        for: 30m
+      - alert: UnregisteredProductionSetup
+        expr: huquqim_setup_info{setup_version="unregistered",environment="production"} == 1
+        for: 5m

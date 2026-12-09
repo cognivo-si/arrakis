@@ -1,0 +1,78 @@
+[
+  {
+    "request_id": "4174da4a-4c4e-4dd4-adf3-832685063a6f",
+    "bundle_id": "1094ff820823fc01124dad51078379fbad5f4baf10d2b9fe6c4b507273db6571",
+    "state": "clarify",
+    "answer_level": "guided",
+    "draft": true,
+    "reason_code": null,
+    "question": {
+      "question_id": "47396e61-ad7f-4aad-be78-b5d62d9c96c3",
+      "field": "days_after_purchase",
+      "scope_id": "66a991f4-6a92-4152-b015-cdd9a6b01b47",
+      "allow_unknown": true,
+      "proposed_value": null,
+      "options": null,
+      "prompt": null
+    },
+    "facts": [
+      {
+        "fact_ref": "0e29924d-7e58-478d-b31a-05a603130b0a",
+        "scope_id": "66a991f4-6a92-4152-b015-cdd9a6b01b47",
+        "field": "defect_reported",
+        "value": "yes",
+        "status": "confirmed",
+        "source": "user"
+      }
+    ],
+    "claims": [],
+    "next_action": null,
+    "channels": [],
+    "decision_id": "381c9d92-66f6-43cf-914f-34ac1b337d14",
+    "superseded_decision_id": null,
+    "state_token": "fixture-state-purchase_days-1",
+    "expires_at": "2026-12-02T05:30:00Z"
+  },
+  {
+    "request_id": "9a945803-d995-422b-abd2-f4af2e03c229",
+    "bundle_id": "1094ff820823fc01124dad51078379fbad5f4baf10d2b9fe6c4b507273db6571",
+    "state": "clarify",
+    "answer_level": "guided",
+    "draft": true,
+    "reason_code": null,
+    "question": {
+      "question_id": "0a4877b7-b1a0-4662-8f51-aacadcc72b87",
+      "field": "seller_type",
+      "scope_id": "66a991f4-6a92-4152-b015-cdd9a6b01b47",
+      "allow_unknown": true,
+      "proposed_value": null,
+      "options": null,
+      "prompt": null
+    },
+    "facts": [
+      {
+        "fact_ref": "0e29924d-7e58-478d-b31a-05a603130b0a",
+        "scope_id": "66a991f4-6a92-4152-b015-cdd9a6b01b47",
+        "field": "defect_reported",
+        "value": "yes",
+        "status": "confirmed",
+        "source": "user"
+      },
+      {
+        "fact_ref": "3fd1e5ba-f36f-47d4-a8a2-23901dd0a9a1",
+        "scope_id": "66a991f4-6a92-4152-b015-cdd9a6b01b47",
+        "field": "days_after_purchase",
+        "value": 2,
+        "status": "confirmed",
+        "source": "user"
+      }
+    ],
+    "claims": [],
+    "next_action": null,
+    "channels": [],
+    "decision_id": "0d61adfd-7c04-497e-9643-2b2a9d287599",
+    "superseded_decision_id": null,
+    "state_token": "fixture-state-purchase_days-2",
+    "expires_at": "2026-12-02T05:30:00Z"
+  }
+]

@@ -102,8 +102,11 @@ def test_frozen_benchmark_keeps_cases_fixed_across_retrieval_runs(
     assert exact["benchmark"]["recommendation"]["decision"] == "hold"
     for key in ("cases_sha256", "corpus_manifest_sha256"):
         assert exact["lineage"][key] == alternate["lineage"][key]
-    assert exact["lineage"]["benchmark"]["retrieval_revision"] == "bm25-v2-exact-query-v4"
-    assert alternate["lineage"]["benchmark"]["retrieval_revision"] == "bm25-v2-prefix5-query-v4"
+    assert exact["lineage"]["benchmark"]["retrieval_revision"] == "release-bm25-v2-exact-query-v4"
+    assert (
+        alternate["lineage"]["benchmark"]["retrieval_revision"]
+        == "release-bm25-v2-prefix5-query-v4"
+    )
 
     other_corpus = tmp_path / "other-corpus"
     prepare_corpus(snapshot(), other_corpus)
@@ -206,7 +209,7 @@ def test_evaluate_cli_uses_core_cases_to_compare_predicted_and_oracle_journeys(
 
     def run(mode: str) -> tuple[dict[str, Any], dict[str, Any]]:
         output = tmp_path / mode
-        flags = [] if mode == "none" else ["--journey-scope", mode]
+        flags = [] if mode == "predicted" else ["--journey-scope", mode]
         main(
             [
                 "evaluate",
@@ -260,7 +263,7 @@ def test_evaluate_loads_corpus_vectors_and_reports_lineage_and_timing(
 ) -> None:
     fake = FakeEncoder()
     monkeypatch.setattr("huquqim_ml.cli.BgeEncoder", lambda *args, **kwargs: fake)
-    monkeypatch.setattr("huquqim_ml.evaluation.run.BgeEncoder", lambda *args, **kwargs: fake)
+    monkeypatch.setattr("huquqim_ml.retrieval.release.BgeEncoder", lambda *args, **kwargs: fake)
     path = tmp_path / "cases.jsonl"
     path.write_bytes(json_lines([row("dev", "dev", [[WAGE]]), row("test", "test", [[WAGE]])]))
     benchmark, vectors, output, model = (
@@ -309,3 +312,40 @@ def test_evaluate_loads_corpus_vectors_and_reports_lineage_and_timing(
     with pytest.raises(SystemExit, match="1"):
         main(fresh)
     assert "belong to a different corpus" in capsys.readouterr().err
+    assert metadata.pop("index_shape") == "release-index-v1"
+    metadata_path.write_text(json.dumps(metadata))
+    with pytest.raises(SystemExit, match="1"):
+        main(fresh)
+    assert "rerun build-vectors" in capsys.readouterr().err
+
+
+def test_evaluate_uses_detected_locale_unless_oracle_mode_is_enabled(
+    corpus: Path, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    dev = row("dev", "dev", [[WAGE]])
+    dev["question"] = "Иш ҳақи қачон?"
+    dev["benchmark"]["input_locale"] = "ru"  # Force a difference from detected Uzbek Cyrillic.
+    rows = tmp_path / "cases.jsonl"
+    rows.write_bytes(json_lines([dev, row("test", "test", [[WAGE]])]))
+    frozen = tmp_path / "frozen"
+    main(["freeze-benchmark", str(corpus), str(rows), str(frozen)])
+    capsys.readouterr()
+
+    for name, flags in (("detected", []), ("oracle", ["--oracle-locale"])):
+        main(
+            [
+                "evaluate",
+                str(corpus),
+                str(rows),
+                str(tmp_path / name),
+                "--benchmark",
+                str(frozen),
+                "--split",
+                "dev",
+                "--retrieval-only",
+                *flags,
+            ]
+        )
+        report = json.loads(capsys.readouterr().out)
+        assert report["lineage"]["retrieval"]["input_locale_mode"] == name
+        assert report["summary"]["retrieval"]["coverage@1"]["value"] == (name == "detected")

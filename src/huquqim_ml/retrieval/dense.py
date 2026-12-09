@@ -8,12 +8,14 @@ from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from hashlib import file_digest
 from importlib import import_module
+from itertools import chain
 from pathlib import Path
 from threading import Lock
 from typing import Any, Protocol
 
 from huquqim_ml.common.io import json_line, json_lines, sha256_hex, write_new_directory
-from huquqim_ml.corpus import verify_corpus
+from huquqim_ml.common.text import search_copy
+from huquqim_ml.corpus.release import RELEASE_INDEX_SHAPE, read_index_provisions, release_index_text
 from huquqim_ml.retrieval.bm25 import Bm25Index, Hit
 from huquqim_ml.retrieval.scopes import journey_provision_ids
 
@@ -312,14 +314,14 @@ def load_vectors(
 
 
 def build_corpus_vectors(corpus: Path, output: Path, encoder: Encoder) -> dict[str, Any]:
-    verify_corpus(corpus)
-    search_bytes = (corpus / "search.jsonl").read_bytes()
-    rows = (json.loads(line) for line in search_bytes.splitlines())
-    documents = ((row["provision_version_id"], row["search_text"]) for row in rows)
+    _, provisions = read_index_provisions(corpus)
+    documents = sorted(
+        (pid, search_copy(release_index_text(row))) for pid, row in provisions.items()
+    )
     files, metadata = build_vector_files(documents, encoder)
     metadata.update(
         corpus_manifest_sha256=sha256_hex((corpus / "manifest.json").read_bytes()),
-        search_sha256=sha256_hex(search_bytes),
+        index_shape=RELEASE_INDEX_SHAPE,
     )
     write_new_directory(output, files | {"metadata.json": json_line(metadata)})
     return metadata
@@ -338,8 +340,10 @@ def load_corpus_vectors(
         raise ValueError("invalid dense corpus vector manifest")
     if metadata.get("corpus_manifest_sha256") != sha256_hex(
         (corpus / "manifest.json").read_bytes()
-    ) or metadata.get("search_sha256") != sha256_hex((corpus / "search.jsonl").read_bytes()):
+    ):
         raise ValueError("dense vectors belong to a different corpus")
+    if metadata.get("index_shape") != RELEASE_INDEX_SHAPE:
+        raise ValueError("dense vectors use an older index shape; rerun build-vectors")
     vectors = load_vectors(directory, metadata, ids, weights_sha256=weights_sha256)
     return vectors, sha256_hex(manifest_bytes)
 
@@ -411,14 +415,15 @@ def search_ranked(
         )
     if dense is None:
         raise ValueError(f"{mode} retrieval requires dense vectors")
-    depth = max(top_k, RRF_DEPTH) if mode == "hybrid" else top_k
-    dense_hits = dense.search(question, depth, journey=journey, checkpoint=checkpoint)
     if mode == "dense" or lexical is None:
-        return dense_hits
+        return dense.search(question, top_k, journey=journey, checkpoint=checkpoint)
+    # RRF scores depend on each original rank. Scoping first would change those scores.
+    allowed = journey_provision_ids(journey, chain(lexical.provision_ids, dense.locators))
+    depth = max(top_k, RRF_DEPTH)
+    dense_hits = dense.search(question, depth, checkpoint=checkpoint)
     lexical_hits = lexical.search(
         question,
         depth,
-        journey=journey,
         checkpoint=checkpoint,
         input_locale=input_locale,
         round_scores=False,
@@ -427,6 +432,8 @@ def search_ranked(
         (hit.provision_version_id for hit in lexical_hits),
         (hit.provision_version_id for hit in dense_hits),
     )
+    if allowed is not None:
+        fused = [(pid, score) for pid, score in fused if pid in allowed]
     locators = {hit.provision_version_id: hit.article_locator for hit in lexical_hits + dense_hits}
     return [
         Hit(rank, pid, locators[pid], score)

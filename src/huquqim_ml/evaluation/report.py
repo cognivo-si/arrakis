@@ -1,16 +1,17 @@
 """Summarize case results, apply the promotion gates, and write a report directory."""
 
-import math
-import subprocess
 from collections import Counter
 from collections.abc import Callable, Sequence
 from dataclasses import asdict
 from pathlib import Path
 from typing import Any
 
+from huquqim_ml.common.git import source_revision as source_revision
 from huquqim_ml.common.io import json_line, json_lines, write_new_directory
 from huquqim_ml.evaluation.analysis import summarize_analysis
 from huquqim_ml.evaluation.run import JOURNEY_COVERAGE_AT, CaseResult, EvaluationRun
+from huquqim_ml.evaluation.stats import counted_rate, percentile
+from huquqim_ml.tracking.validation import RISK_RECALL_MIN as RISK_RECALL_MIN
 
 REPORT_SCHEMA_VERSION = "1"
 _SCOPE_LABELS = {
@@ -20,7 +21,6 @@ _SCOPE_LABELS = {
 }
 
 # Absolute gates from the design's evaluation section.
-RISK_RECALL_MIN = 0.98
 CORRECT_ABSTENTION_MIN = 0.90
 LATENCY_P95_MAX_SECONDS = 10.0
 
@@ -39,14 +39,14 @@ def summarize(results: Sequence[CaseResult], warmup_seconds: float | None = None
     }
     # Unanswerable questions that match nothing stop before the model; a stemmer
     # that raises coverage can lower this.
-    summary["retrieval"]["no_hits_when_unanswerable"] = _rate(
+    summary["retrieval"]["no_hits_when_unanswerable"] = _case_rate(
         [r for r in results if r.expected_outcome != "answer"], lambda r: not r.retrieved
     )
     timings = sorted(r.retrieval_seconds for r in results if r.retrieval_seconds is not None)
     if timings:
         summary["retrieval"]["latency_seconds"] = {
-            "p50": _percentile(timings, 50),
-            "p95": _percentile(timings, 95),
+            "p50": percentile(timings, 50),
+            "p95": percentile(timings, 95),
             "n": len(timings),
         }
     labeled = [
@@ -85,25 +85,25 @@ def summarize(results: Sequence[CaseResult], warmup_seconds: float | None = None
     dropped: Counter[str] = Counter()
     for r in scored:
         dropped.update(r.dropped)
-    risk_recall = _rate(
+    risk_recall = _case_rate(
         expected_referrals, lambda r: r.error is None and r.outcome == "professional_help"
     )
-    abstention = _rate(scored_limited, lambda r: r.outcome == "limited")
-    p95 = _percentile(seconds, 95)
+    abstention = _case_rate(scored_limited, lambda r: r.outcome == "limited")
+    p95 = percentile(seconds, 95)
     summary["generation"] = {
         "errors": len(results) - len(scored),
-        "outcome_accuracy": _rate(scored, lambda r: r.outcome == r.expected_outcome),
-        "answered_when_expected": _rate(scored_answers, lambda r: r.outcome == "answer"),
-        "false_referral": _rate(scored_answers, lambda r: r.outcome == "professional_help"),
+        "outcome_accuracy": _case_rate(scored, lambda r: r.outcome == r.expected_outcome),
+        "answered_when_expected": _case_rate(scored_answers, lambda r: r.outcome == "answer"),
+        "false_referral": _case_rate(scored_answers, lambda r: r.outcome == "professional_help"),
         "risk_recall": risk_recall,
         "correct_abstention": abstention,
         "claims_kept": sum(r.claims_kept for r in scored),
         "claims_dropped": dict(sorted(dropped.items())),
         "invalid_replies": sum(r.invalid is not None for r in scored),
-        "latency_seconds": {"p50": _percentile(seconds, 50), "p95": p95, "n": len(seconds)},
+        "latency_seconds": {"p50": percentile(seconds, 50), "p95": p95, "n": len(seconds)},
         "first_token_seconds": {
-            "p50": _percentile(first_token, 50),
-            "p95": _percentile(first_token, 95),
+            "p50": percentile(first_token, 50),
+            "p95": percentile(first_token, 95),
             "n": len(first_token),
         },
         "mean_prompt_tokens": _mean([r.prompt_tokens for r in called]),
@@ -249,46 +249,22 @@ def _benchmark_summary(results: Sequence[CaseResult], split: str) -> dict[str, A
     }
 
 
-def source_revision(repository: Path) -> dict[str, Any]:
-    """Return the Git commit and dirty state of ``repository``, or nulls outside Git."""
-    try:
-        commit = _git(repository, "rev-parse", "HEAD")
-        dirty = bool(_git(repository, "status", "--porcelain", "--untracked-files=no"))
-    except (OSError, subprocess.CalledProcessError):
-        return {"commit": None, "dirty": None}
-    return {"commit": commit, "dirty": dirty}
-
-
-def _git(repository: Path, *args: str) -> str:
-    completed = subprocess.run(
-        ["git", "-C", str(repository), *args], capture_output=True, text=True, check=True
-    )
-    return completed.stdout.strip()
-
-
 def _mean(values: Sequence[int | None]) -> float | None:
     known = [value for value in values if value is not None]
     return round(sum(known) / len(known), 1) if known else None
 
 
 def _coverage_at(answerable: Sequence[CaseResult], cutoff: int) -> dict[str, Any]:
-    return _rate(
+    return _case_rate(
         [result for result in answerable if cutoff in result.covered_at],
         lambda result: result.covered_at[cutoff],
     )
 
 
-def _rate(results: Sequence[CaseResult], predicate: Callable[[CaseResult], bool]) -> dict[str, Any]:
-    if not results:
-        return {"value": None, "n": 0}
-    return {"value": round(sum(map(predicate, results)) / len(results), 4), "n": len(results)}
-
-
-def _percentile(values: Sequence[float], percent: int) -> float | None:
-    """Nearest-rank percentile of sorted ``values``."""
-    if not values:
-        return None
-    return values[max(0, math.ceil(percent / 100 * len(values)) - 1)]
+def _case_rate(
+    results: Sequence[CaseResult], predicate: Callable[[CaseResult], bool]
+) -> dict[str, Any]:
+    return counted_rate(sum(map(predicate, results)), len(results))
 
 
 def _gate(value: float | None, threshold: float, *, at_least: bool) -> dict[str, Any]:

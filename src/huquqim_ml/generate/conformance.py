@@ -247,7 +247,7 @@ def build_cases() -> dict[str, Any]:
             "any risk flag means professional help",
             _request(),
             _reply(GOOD, risk_flags=["dismissal"]),
-            _expect("professional_help", 0),
+            _expect("professional_help", 1),
         ),
         (
             "abstain",
@@ -318,7 +318,7 @@ def build_cases() -> dict[str, Any]:
             "a verified follow-up survives professional help",
             interview,
             _reply(GOOD, mode="interview", follow_up=_follow_up(), risk_flags=["court"]),
-            _expect("professional_help", 0, follow_up_kept=True),
+            _expect("professional_help", 1, follow_up_kept=True),
         ),
         # rules 11-14: plans
         (

@@ -1,0 +1,6 @@
+apiVersion: 1
+providers:
+  - name: Huquqim
+    type: file
+    options:
+      path: /var/lib/grafana/dashboards

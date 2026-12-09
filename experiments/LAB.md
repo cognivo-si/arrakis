@@ -721,13 +721,28 @@ Each run carries `lineage/manifest.json` (commit, dirty state, data digests, con
 digest, Python, `uv.lock` digest, package versions), `config/resolved_config.json`,
 `evaluation/report.json` and `evaluation/validation_report.json`. `validation.status`
 is fail-closed (`passed`, `rejected`, `incomplete`, `no_gates`), and
-`promotion.eligible` is true only for a clean commit, reviewed labels and passed gates;
-`promotion.blockers` says why not. Logging the test split needs `--log-sealed-test`.
+`promotion.eligible` requires a clean commit, reviewed labels, a hypothesis and passed
+gates. An LLM candidate also needs a digest of its weights. Use `--hypothesis` for one
+line of up to 300 characters about the experiment. Keep case details and personal
+information out of it. Use `--llm-weights` with the exact file or directory loaded by
+the server. The directory digest covers relative filenames and file content. LM Studio's
+native model catalog supplies quantization and format when available.
+
+Logging the test split needs `--log-sealed-test` for `evaluate` and `--use-sealed-test`
+for `evaluate-dialogues`.
 
 ```bash
-uv run mlflow ui --backend-store-uri sqlite:///mlflow.db --port 5000   # you start it
-uv run python -m huquqim_ml.cli compare-mlflow-runs RUN_A RUN_B --prefix coverage_at_
+uv run --extra tracking mlflow ui --backend-store-uri sqlite:///mlflow.db --port 5001
+uv run --extra tracking python -m huquqim_ml.cli compare-to-baseline \
+  --candidate "$CANDIDATE_RUN" --baseline "$BASELINE_RUN" \
+  --metrics verified_rate,false_referral_rate,risk_recall
 ```
+
+Run the comparison on the same split, benchmark and protocol. The command writes
+`evaluation/baseline_comparison.json` to the candidate run. For rates, it resamples
+matched cases or whole dialogues and reports a 95% interval for candidate minus
+baseline. Older runs with aggregate metrics alone can show the observed difference.
+The candidate's risk recall is checked against 0.98 even when the metric list omits it.
 
 ### Copy results and clean up
 

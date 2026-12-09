@@ -68,6 +68,10 @@ DENSE_MODELS = {
     "Snowflake/snowflake-arctic-embed-l-v2.0": DenseModel(
         "ac6544c8a46e00af67e330e85a9028c66b8cfd9a", 8192, "query: ", query_prompt_name="query"
     ),
+    # https://huggingface.co/Metric-AI/UTE-1 (Uzbek legal fine-tune of Arctic-L v2.0, Apache-2.0)
+    "Metric-AI/UTE-1": DenseModel(
+        "b27303c9380c3a844f6a58b5cfa9d6a5de0092f1", 8192, "query: ", query_prompt_name="query"
+    ),
     # https://huggingface.co/Qwen/Qwen3-Embedding-0.6B#sentence-transformers-usage
     "Qwen/Qwen3-Embedding-0.6B": DenseModel(
         "97b0c614be4d77ee51c0cef4e5f07c00f9eb65b3",

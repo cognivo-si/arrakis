@@ -1,0 +1,84 @@
+name: huquqim-mlflow
+
+x-s3-environment: &s3-environment
+  MLFLOW_S3_ENDPOINT_URL: http://minio:9000
+  AWS_ACCESS_KEY_ID: ${MINIO_ROOT_USER:?set MINIO_ROOT_USER in .env}
+  AWS_SECRET_ACCESS_KEY: ${MINIO_ROOT_PASSWORD:?set MINIO_ROOT_PASSWORD in .env}
+  AWS_DEFAULT_REGION: us-east-1
+
+services:
+  postgres:
+    image: postgres:18-alpine
+    environment:
+      POSTGRES_USER: mlflow
+      POSTGRES_DB: mlflow
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+    volumes:
+      - metadata:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "mlflow", "-d", "mlflow"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  minio:
+    build:
+      context: .
+      dockerfile: Dockerfile.minio
+    command: ["server", "/data"]
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER:?set MINIO_ROOT_USER in .env}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:?set MINIO_ROOT_PASSWORD in .env}
+    volumes:
+      - objects:/data
+    ports:
+      - "127.0.0.1:9000:9000"
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:9000/minio/health/ready"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  init-buckets:
+    build: .
+    command: ["python", "/opt/mlflow/init_buckets.py"]
+    environment: *s3-environment
+    depends_on:
+      minio:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import boto3, os; s=boto3.client('s3', endpoint_url=os.environ['MLFLOW_S3_ENDPOINT_URL']); [s.head_bucket(Bucket=b) for b in ('mlflow-artifacts','huquqim-dvc')]"]
+      interval: 5s
+      timeout: 4s
+      retries: 3
+
+  mlflow:
+    build: .
+    depends_on:
+      init-buckets:
+        condition: service_completed_successfully
+      postgres:
+        condition: service_healthy
+    environment:
+      <<: *s3-environment
+      PGPASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+    command:
+      - mlflow
+      - server
+      - --host=0.0.0.0
+      - --port=5001
+      - --backend-store-uri=postgresql+psycopg://mlflow@postgres:5432/mlflow
+      - --artifacts-destination=s3://mlflow-artifacts
+      - --serve-artifacts
+    ports:
+      - "127.0.0.1:${MLFLOW_PORT:-5001}:5001"
+    healthcheck:
+      test: ["CMD", "python", "-c", "from urllib.request import urlopen; urlopen('http://127.0.0.1:5001/health',timeout=3).close()"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 30s
+
+volumes:
+  metadata:
+  objects:

@@ -1,0 +1,401 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "v",
+    "sid",
+    "iat",
+    "exp",
+    "bundle_id",
+    "case_revision",
+    "journey",
+    "scopes",
+    "active_scope_id",
+    "facts",
+    "pending_question",
+    "last_decision"
+  ],
+  "properties": {
+    "v": {
+      "const": 1
+    },
+    "sid": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "iat": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "exp": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "bundle_id": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "case_revision": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 9007199254740991
+    },
+    "journey": {
+      "anyOf": [
+        {
+          "enum": [
+            "wages",
+            "purchase"
+          ]
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "journey_unknown_count": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 2,
+      "default": 0
+    },
+    "scopes": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "scope_id",
+          "kind"
+        ],
+        "properties": {
+          "scope_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "kind": {
+            "enum": [
+              "pay_period",
+              "purchase_item"
+            ]
+          }
+        }
+      },
+      "maxItems": 16
+    },
+    "active_scope_id": {
+      "anyOf": [
+        {
+          "type": "string",
+          "format": "uuid"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "facts": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "fact_ref",
+          "scope_id",
+          "field",
+          "value",
+          "status",
+          "source",
+          "unknown_count",
+          "correction"
+        ],
+        "properties": {
+          "fact_ref": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "scope_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "field": {
+            "enum": [
+              "payment_month",
+              "payment_year",
+              "payment_status",
+              "dismissal_reported",
+              "defect_reported",
+              "days_after_purchase",
+              "seller_type"
+            ]
+          },
+          "value": {
+            "anyOf": [
+              {
+                "anyOf": [
+                  {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 9007199254740991
+                  },
+                  {
+                    "enum": [
+                      "none",
+                      "partial",
+                      "full",
+                      "yes",
+                      "no",
+                      "business",
+                      "private"
+                    ]
+                  }
+                ]
+              },
+              {
+                "enum": [
+                  "unknown"
+                ]
+              }
+            ]
+          },
+          "status": {
+            "enum": [
+              "proposed",
+              "confirmed",
+              "unknown",
+              "corrected"
+            ]
+          },
+          "source": {
+            "enum": [
+              "analyze",
+              "keyword",
+              "user"
+            ]
+          },
+          "unknown_count": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 2
+          },
+          "correction": {
+            "type": "boolean"
+          }
+        }
+      },
+      "maxItems": 64
+    },
+    "pending_question": {
+      "anyOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "question_id",
+            "field",
+            "scope_id",
+            "allow_unknown",
+            "proposed_value",
+            "options"
+          ],
+          "properties": {
+            "question_id": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "field": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "payment_month",
+                    "payment_year",
+                    "payment_status",
+                    "dismissal_reported",
+                    "defect_reported",
+                    "days_after_purchase",
+                    "seller_type"
+                  ]
+                },
+                {
+                  "enum": [
+                    "journey",
+                    "general_question",
+                    "general_follow_up"
+                  ]
+                }
+              ]
+            },
+            "scope_id": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "allow_unknown": {
+              "type": "boolean"
+            },
+            "proposed_value": {
+              "anyOf": [
+                {
+                  "anyOf": [
+                    {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 9007199254740991
+                    },
+                    {
+                      "enum": [
+                        "none",
+                        "partial",
+                        "full",
+                        "yes",
+                        "no",
+                        "business",
+                        "private"
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "options": {
+              "anyOf": [
+                {
+                  "type": "array",
+                  "items": {
+                    "anyOf": [
+                      {
+                        "anyOf": [
+                          {
+                            "type": "integer",
+                            "minimum": 0,
+                            "maximum": 9007199254740991
+                          },
+                          {
+                            "enum": [
+                              "none",
+                              "partial",
+                              "full",
+                              "yes",
+                              "no",
+                              "business",
+                              "private"
+                            ]
+                          }
+                        ]
+                      },
+                      {
+                        "enum": [
+                          "wages",
+                          "purchase",
+                          "other"
+                        ]
+                      }
+                    ]
+                  },
+                  "minItems": 1
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "prompt": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 300
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "last_guide": {
+      "$ref": "#/properties/last_decision"
+    },
+    "last_decision": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "decision_id",
+        "state",
+        "rule_id",
+        "rule_revision",
+        "depends_on_fact_refs"
+      ],
+      "properties": {
+        "decision_id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "state": {
+          "enum": [
+            "professional_help",
+            "clarify",
+            "guide",
+            "limited"
+          ]
+        },
+        "rule_id": {
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 1
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "rule_revision": {
+          "anyOf": [
+            {
+              "type": "integer",
+              "minimum": 1
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "depends_on_fact_refs": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "maxItems": 32
+        }
+      }
+    },
+    "general": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "question": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1000
+        }
+      }
+    }
+  }
+}

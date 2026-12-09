@@ -1,0 +1,72 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "channel_id",
+    "kind",
+    "destination",
+    "labels"
+  ],
+  "properties": {
+    "channel_id": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9_-]{1,64}$"
+    },
+    "kind": {
+      "enum": [
+        "phone",
+        "website"
+      ]
+    },
+    "destination": {
+      "type": "string",
+      "minLength": 1
+    },
+    "labels": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "uz_latn",
+        "uz_cyrl",
+        "ru"
+      ],
+      "properties": {
+        "uz_latn": {
+          "type": "string",
+          "minLength": 1
+        },
+        "uz_cyrl": {
+          "type": "string",
+          "minLength": 1
+        },
+        "ru": {
+          "type": "string",
+          "minLength": 1
+        }
+      }
+    }
+  },
+  "if": {
+    "properties": {
+      "kind": {
+        "const": "phone"
+      }
+    }
+  },
+  "then": {
+    "properties": {
+      "destination": {
+        "pattern": "^\\+[1-9][0-9]{6,14}$"
+      }
+    }
+  },
+  "else": {
+    "properties": {
+      "destination": {
+        "pattern": "^https://",
+        "format": "uri"
+      }
+    }
+  }
+}

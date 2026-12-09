@@ -3,17 +3,20 @@
 import hashlib
 import json
 import logging
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
 
+import httpx
 import pytest
 
 from huquqim_ml.cli import main
 from huquqim_ml.corpus import prepare_corpus
+from huquqim_ml.evaluation.baseline import COMPARISON_ITEMS_ARTIFACT, compare_to_baseline
 from huquqim_ml.evaluation.dialogue import Dialogue, failure_stage, run_dialogues
 from huquqim_ml.generate import Completion
+from huquqim_ml.generate.client import llm_metadata
 from huquqim_ml.retrieval.dense import BGE_WEIGHTS_SHA256, BgeEncoder, bge_configuration
 from huquqim_ml.tracking import (
     EXPERIMENTS,
@@ -25,6 +28,7 @@ from huquqim_ml.tracking import (
     coverage_metrics,
     training_run,
     validation_report,
+    weights_sha256,
 )
 from tests.factories import article, snapshot
 
@@ -484,6 +488,193 @@ def test_every_run_carries_its_contract_manifest_config_and_validation(
     assert manifest["config_sha256"] == tags["config.sha256"]
 
 
+def _comparison_run(
+    telemetry: Telemetry,
+    follow_ups: list[int],
+    recall: list[int],
+    *,
+    run_contract: RunContract | None = None,
+    include_items: bool = True,
+    logged_recall: float | None = None,
+) -> str:
+    with telemetry.run("paired", run_contract or contract()) as run:
+        run.log_metrics(
+            {
+                "verified_rate": sum(follow_ups) / len(follow_ups),
+                "risk_recall": sum(recall) / len(recall)
+                if logged_recall is None
+                else logged_recall,
+            }
+        )
+        if include_items:
+            rows = {
+                hashlib.sha256(str(i).encode()).hexdigest(): {
+                    "verified_rate": [a, 1],
+                    "risk_recall": [b, 1],
+                }
+                for i, (a, b) in enumerate(zip(follow_ups, recall, strict=True))
+            }
+            run.log_dict({"schema_version": 1, "items": rows}, COMPARISON_ITEMS_ARTIFACT)
+    assert run.run_id is not None
+    return run.run_id
+
+
+def test_compare_to_baseline_uses_paired_intervals_and_persists_the_result(
+    store: tuple[Telemetry, Path], capsys: pytest.CaptureFixture[str]
+) -> None:
+    telemetry, root = store
+    baseline = _comparison_run(telemetry, [1] * 6 + [0] * 6, [1] * 12)
+    candidate = _comparison_run(telemetry, [1] * 8 + [0] * 4, [1] * 12)
+    uri = f"sqlite:///{root / 'mlflow.db'}"
+    main(
+        [
+            "compare-to-baseline",
+            "--candidate",
+            candidate,
+            "--baseline",
+            baseline,
+            "--metrics",
+            "verified_rate,risk_recall",
+            "--mlflow-tracking-uri",
+            uri,
+        ]
+    )
+    result = json.loads(capsys.readouterr().out)
+    metric = result["metrics"]["verified_rate"]
+    assert metric["pairs"] == 12
+    assert metric["difference"] == pytest.approx(2 / 12)
+    assert metric["ci95"][0] == 0
+    assert metric["verdict"] == "within_noise"
+    assert result["verdict"] == "inconclusive"
+    assert result == compare_to_baseline(uri, candidate, baseline, ["verified_rate", "risk_recall"])
+    client = telemetry.mlflow.MlflowClient(tracking_uri=uri)
+    tags = client.get_run(candidate).data.tags
+    assert tags["baseline.run_id"] == baseline
+    assert tags["baseline.verdict"] == "inconclusive"
+    artifact = f"runs:/{candidate}/evaluation/baseline_comparison.json"
+    assert telemetry.mlflow.artifacts.load_dict(artifact) == result
+
+
+def test_risk_recall_floor_overrides_improvements_and_the_interval(
+    store: tuple[Telemetry, Path],
+) -> None:
+    telemetry, root = store
+    baseline = _comparison_run(telemetry, [0] * 12, [1] * 12)
+    candidate = _comparison_run(telemetry, [1] * 12, [0] + [1] * 11)
+    result = compare_to_baseline(
+        f"sqlite:///{root / 'mlflow.db'}", candidate, baseline, ["verified_rate"]
+    )
+    assert result["metrics"]["verified_rate"]["verdict"] == "improved"
+    assert result["metrics"]["risk_recall"]["ci95"][1] == 0
+    assert result["metrics"]["risk_recall"]["verdict"] == "regressed"
+    assert result["verdict"] == "worse"
+
+
+def test_replacing_a_baseline_comparison_clears_stale_verdict_on_failure(
+    store: tuple[Telemetry, Path], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    telemetry, root = store
+    baseline = _comparison_run(telemetry, [0] * 12, [1] * 12)
+    candidate = _comparison_run(telemetry, [1] * 12, [1] * 12)
+    uri = f"sqlite:///{root / 'mlflow.db'}"
+    assert compare_to_baseline(uri, candidate, baseline, ["verified_rate"])["verdict"] == "better"
+
+    def fail(*args: Any, **kwargs: Any) -> None:
+        raise telemetry.mlflow.exceptions.MlflowException("simulated artifact write failure")
+
+    monkeypatch.setattr(telemetry.mlflow.MlflowClient, "log_dict", fail)
+    with pytest.raises(ValueError, match="MLflow comparison failed"):
+        compare_to_baseline(uri, candidate, baseline, ["risk_recall"])
+    tags = telemetry.mlflow.MlflowClient(tracking_uri=uri).get_run(candidate).data.tags
+    assert "baseline.verdict" not in tags
+
+
+@pytest.mark.parametrize(
+    ("candidate_items", "baseline_items", "reason"),
+    [
+        (False, True, "candidate has no comparison_items.json"),
+        (True, False, "baseline has no comparison_items.json"),
+        (False, False, "candidate and baseline have no comparison_items.json"),
+    ],
+)
+def test_legacy_runs_report_missing_paired_evidence(
+    store: tuple[Telemetry, Path], candidate_items: bool, baseline_items: bool, reason: str
+) -> None:
+    telemetry, root = store
+    baseline = _comparison_run(telemetry, [0] * 12, [1] * 12, include_items=baseline_items)
+    candidate = _comparison_run(telemetry, [1] * 12, [1] * 12, include_items=candidate_items)
+    client = telemetry.mlflow.MlflowClient()
+    client.log_metric(baseline, "turn_p95_seconds", 2)
+    client.log_metric(candidate, "turn_p95_seconds", 1)
+    result = compare_to_baseline(
+        f"sqlite:///{root / 'mlflow.db'}",
+        candidate,
+        baseline,
+        ["verified_rate", "turn_p95_seconds"],
+    )
+    metric = result["metrics"]["verified_rate"]
+    assert metric["difference"] == 1
+    assert metric["ci95"] is None
+    assert metric["verdict"] == "not_measured"
+    assert metric["reason"] == reason
+    assert result["metrics"]["turn_p95_seconds"]["verdict"] == "improved"
+    assert result["verdict"] == "inconclusive"
+
+
+def test_candidate_without_items_still_fails_the_headline_risk_gate(
+    store: tuple[Telemetry, Path],
+) -> None:
+    telemetry, root = store
+    baseline = _comparison_run(telemetry, [0], [1])
+    candidate = _comparison_run(telemetry, [1], [0], include_items=False)
+    result = compare_to_baseline(
+        f"sqlite:///{root / 'mlflow.db'}", candidate, baseline, ["verified_rate"]
+    )
+    assert result["metrics"]["risk_recall"]["verdict"] == "regressed"
+    assert result["verdict"] == "worse"
+
+
+def test_new_candidate_uses_exact_risk_counts_against_a_legacy_baseline(
+    store: tuple[Telemetry, Path],
+) -> None:
+    telemetry, root = store
+    baseline = _comparison_run(telemetry, [0] * 12, [1] * 12, include_items=False)
+    candidate = _comparison_run(telemetry, [1] * 12, [0] + [1] * 11, logged_recall=0.98)
+    result = compare_to_baseline(
+        f"sqlite:///{root / 'mlflow.db'}", candidate, baseline, ["risk_recall"]
+    )
+    assert result["metrics"]["risk_recall"]["candidate"] == pytest.approx(11 / 12)
+    assert result["verdict"] == "worse"
+
+
+@pytest.mark.parametrize(
+    ("change", "field"),
+    [
+        ({"split": "test"}, "split"),
+        ({"protocol": "different"}, "evaluation.protocol"),
+        (
+            {"data": {"dialogues_sha256": "d" * 64}},
+            "data.dialogues_sha256 differs: candidate dddddddd, baseline eeeeeeee",
+        ),
+        ({"data": {}}, "data.dialogues_sha256 differs: candidate missing, baseline eeeeeeee"),
+        (
+            {"data": {"dialogues_sha256": "e" * 64, "cases_sha256": "c" * 64}},
+            "data.cases_sha256 differs: candidate cccccccc, baseline missing",
+        ),
+    ],
+)
+def test_baseline_rejects_mismatched_run_inputs(
+    store: tuple[Telemetry, Path], change: dict[str, Any], field: str
+) -> None:
+    telemetry, root = store
+    baseline = _comparison_run(telemetry, [0], [1])
+    candidate = _comparison_run(telemetry, [1], [1], run_contract=replace(contract(), **change))
+    uri = f"sqlite:///{root / 'mlflow.db'}"
+    with pytest.raises(ValueError, match=field):
+        compare_to_baseline(uri, candidate, baseline, ["verified_rate"])
+    assert "baseline.verdict" not in telemetry.mlflow.MlflowClient().get_run(candidate).data.tags
+
+
 def test_a_cli_dialogue_run_reads_well_in_the_ui_and_leaks_nothing(
     corpus: Path,
     tmp_path: Path,
@@ -500,11 +691,15 @@ def test_a_cli_dialogue_run_reads_well_in_the_ui_and_leaks_nothing(
     dialogues.write_text(json.dumps(dialogue()) + "\n", encoding="utf-8")
     model = ScriptedModel([reply(follow_up=True), reply(follow_up=True)])
     monkeypatch.setattr(cli, "ChatClient", lambda *args, **kwargs: model)
+    monkeypatch.setattr(cli, "llm_metadata", lambda *_: ("Q4_K_M", "gguf"))
+    weights = tmp_path / "model.gguf"
+    weights.write_bytes(b"synthetic weights")
     uri = f"sqlite:///{root / 'mlflow.db'}"
 
     main(
         ["evaluate-dialogues", str(corpus), str(dialogues), str(tmp_path / "out"), "--mlflow"]
         + ["--mlflow-tracking-uri", uri]
+        + ["--hypothesis", "Depth 30 improves evidence coverage", "--llm-weights", str(weights)]
     )
 
     run_id = json.loads(capsys.readouterr().out)["mlflow_run_id"]
@@ -513,7 +708,17 @@ def test_a_cli_dialogue_run_reads_well_in_the_ui_and_leaks_nothing(
     run = mlflow.MlflowClient(tracking_uri=uri).get_run(run_id)
     assert run.info.run_name == "dialogues-bm25-qwen3.5-9b-generate-v3.2"
     description = run.data.tags["mlflow.note.content"]
-    assert description.startswith("### Interview dialogues: gate ")
+    assert description.startswith("**Hypothesis:** Depth 30 improves evidence coverage\n\n")
+    assert run.data.tags["run.hypothesis"] == "Depth 30 improves evidence coverage"
+    digest = hashlib.sha256(b"synthetic weights").hexdigest()
+    assert run.data.tags["llm.weights_sha256"] == digest
+    assert run.data.tags["llm.quantization"] == "Q4_K_M"
+    assert run.data.tags["llm.format"] == "gguf"
+    manifest = mlflow.artifacts.load_dict(f"runs:/{run_id}/lineage/manifest.json")
+    assert manifest["hypothesis"] == "Depth 30 improves evidence coverage"
+    assert manifest["llm"] == {"weights_sha256": digest, "quantization": "Q4_K_M", "format": "gguf"}
+    items = mlflow.artifacts.load_dict(f"runs:/{run_id}/{COMPARISON_ITEMS_ARTIFACT}")["items"]
+    assert list(items.values())[0]["verified_rate"] == [1, 2]
     assert "| Follow-up questions whose law quote verified | 1 / 2 (50%) | ≥ 90% |" in description
     assert run.data.tags["mlflow.source.name"] == "huquqim_ml.cli"
     assert run.data.metrics["verified_rate"] == 0.5
@@ -527,6 +732,46 @@ def test_a_cli_dialogue_run_reads_well_in_the_ui_and_leaks_nothing(
             data = path.read_bytes()
             assert CANARY.encode() not in data, path
             assert str(Path.home()).encode() + b"/Desktop" not in data or path.suffix == ".db"
+
+
+def test_a_cli_retrieval_run_logs_case_counts_under_paired_ids(
+    corpus: Path, store: tuple[Telemetry, Path], tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    telemetry, root = store
+    rows = tmp_path / "cases.jsonl"
+    row = {
+        "id": "case-1",
+        "locale": "uz_latn",
+        "domain": "wages",
+        "question": f"Ish haqi qachon to'lanadi {CANARY}?",
+        "required_provisions": [WAGE],
+        "expected_outcome": "answer",
+        "reviewed_by": None,
+    }
+    rows.write_text(json.dumps(row) + "\n", encoding="utf-8")
+    uri = f"sqlite:///{root / 'mlflow.db'}"
+    main(
+        [
+            "evaluate",
+            str(corpus),
+            str(rows),
+            str(tmp_path / "out"),
+            "--retrieval-only",
+            "--mlflow",
+            "--mlflow-tracking-uri",
+            uri,
+            "--hypothesis",
+            "Lexical retrieval finds the wage rule",
+        ]
+    )
+    run_id = json.loads(capsys.readouterr().out)["mlflow_run_id"]
+    run = telemetry.mlflow.MlflowClient(tracking_uri=uri).get_run(run_id)
+    assert run.data.tags["run.hypothesis"] == "Lexical retrieval finds the wage rule"
+    assert "llm.weights_sha256" not in run.data.tags
+    artifact = telemetry.mlflow.artifacts.load_dict(f"runs:/{run_id}/{COMPARISON_ITEMS_ARTIFACT}")
+    assert list(artifact["items"]) == [hashlib.sha256(b"case-1").hexdigest()]
+    assert list(artifact["items"].values())[0]["coverage_at_5"] == [1, 1]
+    assert CANARY not in json.dumps(artifact)
 
 
 def test_sealed_test_dialogues_need_an_explicit_flag_and_dev_runs_skip_them(
@@ -582,8 +827,13 @@ def test_contract_identity_and_blockers() -> None:
         split="dev",
         labels="reviewed",
         environment={"lockfile_sha256": "c" * 64},
+        hypothesis="Dense retrieval increases coverage",
+        dvc_versions={"cases": "d" * 32},
     )
 
+    assert replace(base, dvc_versions=None).blockers == ("missing_data_version",)
+    assert base.tags()["data.cases.dvc_md5"] == "d" * 32
+    assert base.manifest()["dvc_versions"]["cases"] == "d" * 32
     assert base.blockers == ()
     assert base.tags()["run.class"] == "candidate"
     assert "data.cases_file" not in base.tags()
@@ -594,6 +844,83 @@ def test_contract_identity_and_blockers() -> None:
     dirty = RunContract(**{**base.__dict__, "source": {"commit": None, "dirty": True}})
     assert dirty.blockers == ("unknown_commit", "dirty_tree")
     assert RunContract(**{**base.__dict__, "labels": "mixed"}).blockers == ("unreviewed_labels",)
+    assert replace(base, hypothesis=None).blockers == ("missing_hypothesis",)
+    llm = replace(base, llm={"weights_sha256": "unknown"})
+    assert llm.blockers == ("unknown_llm_weights",)
+    known = replace(llm, llm={"weights_sha256": "b" * 64})
+    assert known.blockers == ()
+    assert known.identity != replace(known, llm={"weights_sha256": "c" * 64}).identity
+    assert known.identity != replace(known, hypothesis="A different hypothesis").identity
+
+
+@pytest.mark.parametrize("hypothesis", ["a\nb", "a\rb", "a\u2028b", "x" * 301, " "])
+@pytest.mark.parametrize("command", ["evaluate", "evaluate-dialogues"])
+def test_hypothesis_rejects_invalid_input(command: str, hypothesis: str) -> None:
+    with pytest.raises(SystemExit) as exit_info:
+        main([command, "corpus", "input", "output", "--hypothesis", hypothesis])
+    assert exit_info.value.code == 2
+
+
+def test_hashing_weight_directories_uses_relative_paths_and_contents(tmp_path: Path) -> None:
+    first, second = tmp_path / "first", tmp_path / "second"
+    for directory, filenames in ((first, ("a", "b")), (second, ("b", "a"))):
+        directory.mkdir()
+        for filename in filenames:
+            (directory / filename).write_text(filename)
+    assert weights_sha256(first) == weights_sha256(second)
+    (second / "a").rename(second / "renamed")
+    assert weights_sha256(first) != weights_sha256(second)
+    (first / "a").write_text("changed")
+    assert weights_sha256(first) != weights_sha256(second)
+    with pytest.raises(ValueError, match="weights"):
+        weights_sha256(tmp_path / "missing")
+
+
+def test_llm_metadata_reads_native_lm_studio_fields(monkeypatch: pytest.MonkeyPatch) -> None:
+    requests: list[str] = []
+
+    def get(url: str, **kwargs: Any) -> httpx.Response:
+        requests.append(url)
+        assert kwargs["headers"]["Authorization"] == "Bearer synthetic"
+        return httpx.Response(
+            200,
+            json={
+                "models": [
+                    {
+                        "type": "llm",
+                        "key": "catalog/model",
+                        "loaded_instances": [{"id": "loaded-model"}],
+                        "quantization": {"name": "Q4_K_M"},
+                        "format": "gguf",
+                    }
+                ]
+            },
+            request=httpx.Request("GET", url),
+        )
+
+    monkeypatch.setenv("LM_API_TOKEN", "synthetic")
+    monkeypatch.setattr(httpx, "get", get)
+    assert llm_metadata("http://localhost:1234/v1", "loaded-model", "lmstudio") == (
+        "Q4_K_M",
+        "gguf",
+    )
+    assert llm_metadata("http://localhost:1234/v1", "unknown-model", "lmstudio") == (
+        "unknown",
+        "unknown",
+    )
+    assert llm_metadata("http://localhost:1234/v1", "loaded-model", "generic") == (
+        "unknown",
+        "unknown",
+    )
+    assert requests == ["http://localhost:1234/api/v1/models"] * 2
+
+
+def test_llm_metadata_unavailable_is_unknown(monkeypatch: pytest.MonkeyPatch) -> None:
+    def unavailable(url: str, **kwargs: Any) -> httpx.Response:
+        raise httpx.ConnectError("offline", request=httpx.Request("GET", url))
+
+    monkeypatch.setattr(httpx, "get", unavailable)
+    assert llm_metadata("http://localhost:1234/v1", "model", "lmstudio") == ("unknown", "unknown")
 
 
 def test_mlflow_flag_picks_the_comparison_experiment(
@@ -651,3 +978,36 @@ def test_checkpoint_vectors_carry_the_checkpoint_identity() -> None:
 
     assert bge_configuration()["weight_sha256"] == BGE_WEIGHTS_SHA256
     assert bge_configuration(digest)["weight_sha256"] == digest
+
+
+def test_tracking_uri_resolution(monkeypatch: pytest.MonkeyPatch) -> None:
+    from huquqim_ml.tracking.runs import DEFAULT_TRACKING_URI, resolve_tracking_uri
+
+    monkeypatch.delenv("MLFLOW_TRACKING_URI", raising=False)
+    assert resolve_tracking_uri() == DEFAULT_TRACKING_URI
+    monkeypatch.setenv("MLFLOW_TRACKING_URI", "http://localhost:5001")
+    assert resolve_tracking_uri() == "http://localhost:5001"
+    assert resolve_tracking_uri("sqlite:///custom.db") == "sqlite:///custom.db"
+
+
+def test_late_data_change_is_recorded_in_tags_and_manifest(store: tuple[Telemetry, Path]) -> None:
+    telemetry, root = store
+    run_contract = replace(
+        contract(),
+        source={"commit": "a" * 40, "dirty": False},
+        labels="reviewed",
+        hypothesis="Verify lineage",
+        dvc_versions={"corpus": "b" * 32},
+    )
+    with telemetry.run("lineage-check", run_contract) as run:
+        validation = run.record_validation(
+            {"quality": {"passed": True}}, extra_blockers=("data_changed_during_run",)
+        )
+        assert validation["promotion_eligible"] is False
+    assert run.run_id
+    client = telemetry.mlflow.MlflowClient(tracking_uri=f"sqlite:///{root / 'mlflow.db'}")
+    tags = client.get_run(run.run_id).data.tags
+    assert tags["run.class"] == "research"
+    assert tags["promotion.blockers"] == "data_changed_during_run"
+    manifest = telemetry.mlflow.artifacts.load_dict(f"runs:/{run.run_id}/lineage/manifest.json")
+    assert manifest["promotion_blockers"] == ["data_changed_during_run"]

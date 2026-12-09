@@ -30,13 +30,16 @@ from huquqim_ml.analyze.service import InvalidAnalyzeRequest, ReleaseUnavailable
 from huquqim_ml.generate.http import REQUEST_VALIDATOR, AsyncChatClient
 from huquqim_ml.generate.prompt import prompt_version
 from huquqim_ml.generate.request import GenerateRequest
+from huquqim_ml.generate.verify import VERIFIER_VERSION, Verification
 from huquqim_ml.retrieval.release import ReleaseIndex, load_index
 
 MAX_BODY_BYTES = 64 * 1024
 ANALYZE_TIMEOUT_MS = 800
+MAX_ANALYZE_TIMEOUT_MS = 5000
 MAX_CONCURRENT_ANALYSES = 4
 MAX_GENERATE_BODY_BYTES = 1024 * 1024
 GENERATE_TIMEOUT_MS = 8000
+MAX_GENERATE_TIMEOUT_MS = 60_000
 MAX_CONCURRENT_GENERATIONS = 2
 _TIMEOUT_HEADER = "x-request-timeout-ms"
 # Use Uvicorn's application stream even when its access log is disabled.
@@ -51,6 +54,7 @@ class _RequestResult:
     returned_claim_count: int | None = None
     abstained: bool | None = None
     prompt_version: str | None = None
+    verification: Verification | None = None
 
 
 def _error(status: int, code: str, message: str, request_id: str = "unknown") -> _RequestResult:
@@ -96,11 +100,31 @@ def _score_request(index: ReleaseIndex, payload: dict[str, Any], request_id: str
 
 
 def create_app(
-    index: ReleaseIndex, service_token: str, *, model: AsyncChatClient | None = None
+    index: ReleaseIndex,
+    service_token: str,
+    *,
+    model: AsyncChatClient | None = None,
+    generate_timeout_ms: int = GENERATE_TIMEOUT_MS,
+    analyze_timeout_ms: int = ANALYZE_TIMEOUT_MS,
 ) -> FastAPI:
     """Serve a verified release, optionally with a configured model backend."""
+    if not 1 <= analyze_timeout_ms <= MAX_ANALYZE_TIMEOUT_MS:
+        raise ValueError(f"analyze timeout must be 1-{MAX_ANALYZE_TIMEOUT_MS} ms")
+    if not 1 <= generate_timeout_ms <= MAX_GENERATE_TIMEOUT_MS:
+        raise ValueError(f"generate timeout must be 1-{MAX_GENERATE_TIMEOUT_MS} ms")
     if not re.fullmatch(r"[A-Za-z0-9._~+/\-]+=*", service_token):
         raise ValueError("service token must be a nonempty ASCII bearer token")
+    version = os.getenv("HUQUQIM_SETUP_VERSION", "")
+    digest = os.getenv("HUQUQIM_SETUP_SHA256", "")
+    if not re.fullmatch(r"[1-9][0-9]{0,18}", version) or not re.fullmatch(r"[a-f0-9]{64}", digest):
+        version = digest = "unregistered"
+    setup = {"setup_version": version, "setup_sha256": digest}
+    try:
+        from huquqim_ml.metrics import ServiceMetrics
+    except ImportError:
+        metrics = None
+    else:
+        metrics = ServiceMetrics(version, VERIFIER_VERSION)
     token = service_token.encode("ascii")
     analyze_slots = CapacityLimiter(MAX_CONCURRENT_ANALYSES)
     generate_slots = CapacityLimiter(MAX_CONCURRENT_GENERATIONS)
@@ -119,12 +143,25 @@ def create_app(
         scheme, _, supplied = request.headers.get("authorization", "").partition(" ")
         return scheme.lower() == "bearer" and compare_digest(supplied.encode("utf-8"), token)
 
+    @app.get("/metrics")
+    async def get_metrics(request: Request) -> Response:
+        if not authorized(request):
+            return _error(401, "UNAUTHORIZED", "Service credentials required").response
+        if metrics is None:
+            return Response(status_code=503)
+        return Response(metrics.render(), media_type="text/plain; version=0.0.4")
+
     @app.get("/readyz")
     async def ready(request: Request) -> Response:
         if not authorized(request):
             return _error(401, "UNAUTHORIZED", "Service credentials required").response
         return JSONResponse(
-            {"releases": [{"release_id": index.release_id, "retrieval_revision": index.revision}]}
+            {
+                **setup,
+                "releases": [
+                    {"release_id": index.release_id, "retrieval_revision": index.revision}
+                ],
+            }
         )
 
     async def handle_request(
@@ -189,7 +226,8 @@ def create_app(
         correlation_id = uuid4().hex
 
         def log_result(result: _RequestResult | None, level: int) -> None:
-            event = {
+            event: dict[str, object] = {
+                **setup,
                 "event": "ml_request_completed",
                 "operation": operation,
                 "correlation_id": correlation_id,
@@ -206,6 +244,22 @@ def create_app(
                 event["model_revision"] = model.revision if model else None
                 event["returned_claim_count"] = result.returned_claim_count if result else None
                 event["abstained"] = result.abstained if result else None
+                if result is not None and result.verification is not None:
+                    verified = result.verification
+                    event["verifier_version"] = VERIFIER_VERSION
+                    event["verification_outcome"] = verified.outcome
+                    event["claim_drop_counts"] = dict(verified.dropped)
+                    event["follow_up_drop_counts"] = (
+                        {verified.follow_up_dropped: 1} if verified.follow_up_dropped else {}
+                    )
+                    event["plan_drop_counts"] = dict(verified.plan_dropped)
+            if metrics is not None:
+                metrics.observe(
+                    operation,
+                    result.response.status_code if result else 500,
+                    (perf_counter() - started),
+                    result,
+                )
             _REQUEST_LOGGER.log(level, "%s", json.dumps(event))
 
         try:
@@ -214,6 +268,7 @@ def create_app(
             log_result(None, logging.ERROR)
             raise
         log_result(result, logging.WARNING if result.response.status_code >= 500 else logging.INFO)
+        result.response.headers["X-Setup-Version"] = setup["setup_version"]
         result.response.headers["X-ML-Request-Id"] = correlation_id
         return result.response
 
@@ -233,17 +288,22 @@ def create_app(
         if model is None:
             return _error(503, "MODEL_UNAVAILABLE", "Generate backend is unconfigured", request_id)
         try:
-            response = await model.generate_response(payload)
+            verified = await model.generate_verified(payload)
         except httpx.TimeoutException:
             return _error(503, "DEADLINE_EXCEEDED", "Model request timed out", request_id)
         except httpx.HTTPError:
             return _error(503, "MODEL_UNAVAILABLE", "Generate backend is unavailable", request_id)
         version = prompt_version(cast(GenerateRequest, payload))
+        response = verified.body
         return _RequestResult(
-            JSONResponse(response, headers={"X-Prompt-Version": version}),
+            JSONResponse(
+                response,
+                headers={"X-Prompt-Version": version, "X-Verifier-Version": VERIFIER_VERSION},
+            ),
             returned_claim_count=len(response["claims"]),
             abstained=response["abstain"],
             prompt_version=version,
+            verification=verified.verification,
         )
 
     @app.post("/internal/v1/analyze")
@@ -251,7 +311,7 @@ def create_app(
         return await observe(
             "analyze",
             handle_request(
-                request, analyze_slots, ANALYZE_TIMEOUT_MS, MAX_BODY_BYTES, analyze_payload
+                request, analyze_slots, analyze_timeout_ms, MAX_BODY_BYTES, analyze_payload
             ),
         )
 
@@ -262,13 +322,22 @@ def create_app(
             handle_request(
                 request,
                 generate_slots,
-                GENERATE_TIMEOUT_MS,
+                generate_timeout_ms,
                 MAX_GENERATE_BODY_BYTES,
                 generate_payload,
             ),
         )
 
     return app
+
+
+def _optional_int(name: str) -> int | None:
+    raw = os.environ.get(name)
+    if raw is None or raw == "":
+        return None
+    if not re.fullmatch(r"[1-9][0-9]{0,5}", raw):
+        raise ValueError(f"{name} must be a positive whole number")
+    return int(raw)
 
 
 def create_app_from_env() -> FastAPI:
@@ -286,17 +355,39 @@ def create_app_from_env() -> FastAPI:
         if (model_dir := os.environ.get("HUQUQIM_DENSE_MODEL_DIR"))
         else None,
         dense_device=os.environ.get("HUQUQIM_DENSE_DEVICE", "cpu"),
+        expansion=os.environ.get("HUQUQIM_QUERY_EXPANSION", "0") == "1",
     )
+    raw_timeout = os.environ.get("HUQUQIM_GENERATE_TIMEOUT_MS", str(GENERATE_TIMEOUT_MS))
+    if not re.fullmatch(r"[0-9]{1,6}", raw_timeout):
+        raise ValueError("generate timeout must be whole milliseconds")
+    generate_timeout_ms = int(raw_timeout)
+    raw_analyze = os.environ.get("HUQUQIM_ANALYZE_TIMEOUT_MS", str(ANALYZE_TIMEOUT_MS))
+    if not re.fullmatch(r"[0-9]{1,6}", raw_analyze):
+        raise ValueError("analyze timeout must be whole milliseconds")
+    analyze_timeout_ms = int(raw_analyze)
     base_url = os.environ.get("HUQUQIM_MODEL_BASE_URL")
     if base_url is None:
-        return create_app(index, token)
+        return create_app(
+            index,
+            token,
+            generate_timeout_ms=generate_timeout_ms,
+            analyze_timeout_ms=analyze_timeout_ms,
+        )
     url = httpx.URL(base_url)
     if url.scheme not in ("http", "https") or not url.host:
         raise ValueError("HUQUQIM_MODEL_BASE_URL must be an absolute HTTP(S) URL")
     model = AsyncChatClient(
-        httpx.AsyncClient(base_url=url, timeout=GENERATE_TIMEOUT_MS / 1000, trust_env=False),
+        httpx.AsyncClient(base_url=url, timeout=generate_timeout_ms / 1000, trust_env=False),
         os.environ["HUQUQIM_MODEL"],
         os.environ["HUQUQIM_MODEL_REVISION"],
         os.environ.get("HUQUQIM_MODEL_SERVER", "vllm"),
+        max_passages=_optional_int("HUQUQIM_MAX_PASSAGES"),
+        max_chars=_optional_int("HUQUQIM_MAX_PASSAGE_CHARS"),
     )
-    return create_app(index, token, model=model)
+    return create_app(
+        index,
+        token,
+        model=model,
+        generate_timeout_ms=generate_timeout_ms,
+        analyze_timeout_ms=analyze_timeout_ms,
+    )

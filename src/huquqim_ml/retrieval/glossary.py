@@ -19,7 +19,7 @@ GLOSSARY_VERSION = "glossary-v1-draft"
 # (triggers matched at a word start after search folding, legal terms appended)
 GLOSSARY: tuple[tuple[tuple[str, ...], str], ...] = (
     # wages and work
-    (("maosh", "oylik", "zarplata", "зарплат", "заработ", "оклад"), "ish haqi to'lash"),
+    (("maosh", "oylik", "oylig", "zarplata", "зарплат", "заработ", "оклад"), "ish haqi to'lash"),
     (
         ("bo'shat", "haydad", "haydash", "ishdan chiqar", "увол", "сократ"),
         "mehnat shartnomasini bekor qilish ishdan bo'shatish",
@@ -58,8 +58,15 @@ GLOSSARY: tuple[tuple[tuple[str, ...], str], ...] = (
     ),
     (("chet el fuqaro", "иностран", "гражданин казах", "гражданин росс"), "chet el fuqarosi"),
     # crime
+    (
+        ("sindir", "singdir", "shikastla", "o'zganing mulk", "разбил", "повредил", "порча"),
+        "o'zganing mulkini qasddan nobud qilish yoki unga zarar yetkazish",
+    ),
     (("aldab", "aldadi", "firibgar", "мошенн", "обман"), "firibgarlik"),
-    (("o'g'irla", "украл", "краж"), "o'g'rilik"),
+    (
+        ("o'g'irla", "o'girla", "og'irla", "ogirla", "o'g'ri", "украл", "краж"),
+        "o'g'rilik talon-toroj",
+    ),
 )
 
 _PATTERNS = tuple(

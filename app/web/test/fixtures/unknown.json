@@ -1,0 +1,136 @@
+[
+  {
+    "request_id": "3ff7c9ab-6876-4e41-95c5-b6c5e2bdf31f",
+    "bundle_id": "1094ff820823fc01124dad51078379fbad5f4baf10d2b9fe6c4b507273db6571",
+    "state": "clarify",
+    "answer_level": "guided",
+    "draft": true,
+    "reason_code": null,
+    "question": {
+      "question_id": "643ba08f-de7a-4ebb-a3bd-25763cd86080",
+      "field": "payment_year",
+      "scope_id": "ce985b57-85e3-444b-967b-281765703b61",
+      "allow_unknown": true,
+      "proposed_value": null,
+      "options": null,
+      "prompt": null
+    },
+    "facts": [
+      {
+        "fact_ref": "8aa31c53-c74c-42e0-929c-a6304ed5c0dd",
+        "scope_id": "ce985b57-85e3-444b-967b-281765703b61",
+        "field": "payment_status",
+        "value": "partial",
+        "status": "confirmed",
+        "source": "user"
+      },
+      {
+        "fact_ref": "c620872e-fbd1-4646-b074-0e521c3f2c26",
+        "scope_id": "ce985b57-85e3-444b-967b-281765703b61",
+        "field": "payment_month",
+        "value": 10,
+        "status": "confirmed",
+        "source": "user"
+      }
+    ],
+    "claims": [],
+    "next_action": null,
+    "channels": [],
+    "decision_id": "988554af-6378-4979-9273-adb420c8c529",
+    "superseded_decision_id": null,
+    "state_token": "fixture-state-unknown-1",
+    "expires_at": "2026-12-02T05:30:00Z"
+  },
+  {
+    "request_id": "f78383bd-2069-4c71-acfa-4cf253534896",
+    "bundle_id": "1094ff820823fc01124dad51078379fbad5f4baf10d2b9fe6c4b507273db6571",
+    "state": "clarify",
+    "answer_level": "guided",
+    "draft": true,
+    "reason_code": null,
+    "question": {
+      "question_id": "643ba08f-de7a-4ebb-a3bd-25763cd86080",
+      "field": "payment_year",
+      "scope_id": "ce985b57-85e3-444b-967b-281765703b61",
+      "allow_unknown": true,
+      "proposed_value": null,
+      "options": null,
+      "prompt": null
+    },
+    "facts": [
+      {
+        "fact_ref": "8aa31c53-c74c-42e0-929c-a6304ed5c0dd",
+        "scope_id": "ce985b57-85e3-444b-967b-281765703b61",
+        "field": "payment_status",
+        "value": "partial",
+        "status": "confirmed",
+        "source": "user"
+      },
+      {
+        "fact_ref": "c620872e-fbd1-4646-b074-0e521c3f2c26",
+        "scope_id": "ce985b57-85e3-444b-967b-281765703b61",
+        "field": "payment_month",
+        "value": 10,
+        "status": "confirmed",
+        "source": "user"
+      },
+      {
+        "fact_ref": "6ae8a728-a96f-429d-b5ae-b8fd73d9fc4d",
+        "scope_id": "ce985b57-85e3-444b-967b-281765703b61",
+        "field": "payment_year",
+        "value": "unknown",
+        "status": "unknown",
+        "source": "user"
+      }
+    ],
+    "claims": [],
+    "next_action": null,
+    "channels": [],
+    "decision_id": "a14af789-8ad6-482d-b95e-713704c4fef2",
+    "superseded_decision_id": null,
+    "state_token": "fixture-state-unknown-2",
+    "expires_at": "2026-12-02T05:30:00Z"
+  },
+  {
+    "request_id": "2b2df272-0327-41aa-9d1a-4badc4ac803d",
+    "bundle_id": "1094ff820823fc01124dad51078379fbad5f4baf10d2b9fe6c4b507273db6571",
+    "state": "limited",
+    "answer_level": "guided",
+    "draft": true,
+    "reason_code": "repeated_unknown",
+    "question": null,
+    "facts": [
+      {
+        "fact_ref": "8aa31c53-c74c-42e0-929c-a6304ed5c0dd",
+        "scope_id": "ce985b57-85e3-444b-967b-281765703b61",
+        "field": "payment_status",
+        "value": "partial",
+        "status": "confirmed",
+        "source": "user"
+      },
+      {
+        "fact_ref": "c620872e-fbd1-4646-b074-0e521c3f2c26",
+        "scope_id": "ce985b57-85e3-444b-967b-281765703b61",
+        "field": "payment_month",
+        "value": 10,
+        "status": "confirmed",
+        "source": "user"
+      },
+      {
+        "fact_ref": "65c568fd-de60-4c31-baee-53fc9c5f5249",
+        "scope_id": "ce985b57-85e3-444b-967b-281765703b61",
+        "field": "payment_year",
+        "value": "unknown",
+        "status": "unknown",
+        "source": "user"
+      }
+    ],
+    "claims": [],
+    "next_action": null,
+    "channels": [],
+    "decision_id": "dc3cd95d-3bc0-4e6e-8945-1d8f59d0aad9",
+    "superseded_decision_id": null,
+    "state_token": "fixture-state-unknown-3",
+    "expires_at": "2026-12-02T05:30:00Z"
+  }
+]

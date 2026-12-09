@@ -95,7 +95,7 @@ def test_maps_passage_numbers_to_ids_and_verifies() -> None:
     assert result.response["request_id"] == REQUEST["request_id"]
     assert result.response["model_revision"] == "fake-llm-1"
     assert result.response["claims"][0]["citations"][0]["provision_version_id"] == "fixture-P3-v1"
-    assert result.prompt_version == "generate-v2"
+    assert result.prompt_version == "generate-v2.1"
     assert len(model.calls) == 1
 
 

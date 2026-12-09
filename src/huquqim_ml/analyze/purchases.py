@@ -9,6 +9,8 @@ private person, so both are left for Go to ask about.
 import re
 from typing import Literal, TypedDict
 
+from huquqim_ml.analyze.patterns import words
+
 type PurchaseField = Literal["defect_reported", "days_after_purchase", "seller_type"]
 type PurchaseValue = int | Literal["yes", "no", "business", "private", "unknown"]
 
@@ -18,10 +20,6 @@ class PurchaseEvidence(TypedDict):
     value: PurchaseValue
     start: int
     end: int
-
-
-def _words(*alternatives: str) -> re.Pattern[str]:
-    return re.compile(r"\b(?:" + "|".join(alternatives) + r")\b", re.IGNORECASE)
 
 
 _NUMBERS = {
@@ -39,11 +37,11 @@ _NUMBER = rf"(?:\d{{1,4}}|(?:{_TENS})(?:\s+(?:{_UNITS}))?|{_UNITS})"
 
 _DAY = r"kun|кун|день|дня|дней"
 _WEEK = r"hafta|ҳафта|неделю|недели|недель"
-_DAYS_UZ = _words(
+_DAYS_UZ = words(
     rf"(?P<n>{_NUMBER})\s+(?P<unit>kun|hafta)(?:dan\s+(?:keyin|so'ng)|\s+o'tib|da)",
     rf"(?P<n2>{_NUMBER})\s+(?P<unit2>кун|ҳафта)(?:дан\s+(?:кейин|сўнг)|\s+ўтиб|да)",
 )
-_DAYS_RU = _words(
+_DAYS_RU = words(
     rf"через\s+(?:(?P<n>{_NUMBER})\s+)?(?P<unit>{_DAY}|{_WEEK})",
     rf"(?P<n2>{_NUMBER})\s+(?P<unit2>{_DAY}|{_WEEK})\s+спустя",
 )
@@ -53,7 +51,7 @@ _SHORT_DAYS = re.compile(
     re.IGNORECASE,
 )
 
-_DEFECT = _words(
+_DEFECT = words(
     r"ishlamay\s+qoldi|ishlama(?:yapti|di)|buzil\w*|nosoz\w*|nuqson\w*|yoqilma\w*",
     r"ишламай\s+қолди|ишлама(?:япти|ди)|бузил\w*|носоз\w*|нуқсон\w*|ёқилма\w*",
     r"сломал\w*|перестал\w*\s+работать|не\s+работает|не\s+включается|брак\w*|дефект\w*",
@@ -67,21 +65,21 @@ _RUSSIAN_NEGATION = re.compile(r"\bне\s+\Z", re.IGNORECASE)
 _CONDITIONAL = re.compile(r"(?:sa|са)\Z", re.IGNORECASE)
 
 _SELLER: dict[Literal["business", "private"], re.Pattern[str]] = {
-    "business": _words(
+    "business": words(
         r"do'kon\w*|magazin\w*|supermarket\w*|savdo\s+markaz\w*|rasmiy\s+diler\w*",
         r"дўкон\w*|савдо\s+марказ\w*|расмий\s+дилер\w*",
         r"(?:в|из)\s+магазин\w*|магазин\w*|супермаркет\w*|у\s+официальн\w+\s+дилер\w*",
     ),
-    "private": _words(
+    "private": words(
         r"(?:bir\s+)?(?:tanish|o'rtoq|do'st|qo'shni)\w*dan|bir\s+odamdan",
         r"(?:бир\s+)?(?:таниш|ўртоқ|дўст|қўшни)\w*дан|бир\s+одамдан",
         r"у\s+(?:знаком|друг|сосед)\w*|с\s+рук|у\s+частн\w+\s+лиц\w*",
     ),
 }
-_YES = _words(r"ha|ҳа|да")
-_NO = _words(r"yo'q|йўқ|нет")
+_YES = words(r"ha|ҳа|да")
+_NO = words(r"yo'q|йўқ|нет")
 
-PURCHASE_CUE = _words(
+PURCHASE_CUE = words(
     r"sotib\s+ol\w*|telefon(?:ni)?\s+oldim",
     r"сотиб\s+ол\w*|телефон(?:ни)?\s+олдим",
     r"купил[аи]?|покупк\w*",
@@ -111,7 +109,7 @@ PURCHASE_CUE = _words(
     r"сда(?:л[аи]?|ли)\s+в\s+ремонт|заказ\w*\b[^.!?;\n]{0,45}\b(?:достав\w*|привез\w*)",
 )
 # A second item needs a purchase verb: "boshqa modelga almashtirish" is about the same item.
-NEW_ITEM = _words(
+NEW_ITEM = words(
     r"(?:yana\s+(?:bitta|bir)|boshqa)\s+\w+(?:\s+ham)?\s+(?:sotib\s+)?oldim",
     r"\w+\s+ham\s+(?:sotib\s+)?oldim",
     r"(?:яна\s+(?:битта|бир)|бошқа)\s+\w+(?:\s+ҳам)?\s+(?:сотиб\s+)?олдим",

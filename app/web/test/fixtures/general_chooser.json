@@ -1,0 +1,56 @@
+[
+  {
+    "request_id": "6532ff76-a9d6-428a-a91c-3bd020e6fed3",
+    "bundle_id": "1094ff820823fc01124dad51078379fbad5f4baf10d2b9fe6c4b507273db6571",
+    "state": "clarify",
+    "answer_level": "guided",
+    "draft": false,
+    "reason_code": null,
+    "question": {
+      "question_id": "facee9af-397d-4491-bd44-112e9d6b4d98",
+      "field": "journey",
+      "scope_id": null,
+      "allow_unknown": true,
+      "proposed_value": null,
+      "options": [
+        "wages",
+        "purchase",
+        "other"
+      ],
+      "prompt": null
+    },
+    "facts": [],
+    "claims": [],
+    "next_action": null,
+    "channels": [],
+    "decision_id": "d21652f5-3f30-4b20-80be-8e743f24a50f",
+    "superseded_decision_id": null,
+    "state_token": "fixture-state-general_chooser-1",
+    "expires_at": "2026-12-02T05:30:00Z"
+  },
+  {
+    "request_id": "8bbce344-e89e-434c-b96e-5b7908f9cbdd",
+    "bundle_id": "1094ff820823fc01124dad51078379fbad5f4baf10d2b9fe6c4b507273db6571",
+    "state": "clarify",
+    "answer_level": "general",
+    "draft": false,
+    "reason_code": null,
+    "question": {
+      "question_id": "1ec68ae1-49d1-425a-b007-80e7895d5a94",
+      "field": "general_question",
+      "scope_id": null,
+      "allow_unknown": false,
+      "proposed_value": null,
+      "options": null,
+      "prompt": null
+    },
+    "facts": [],
+    "claims": [],
+    "next_action": null,
+    "channels": [],
+    "decision_id": "9cb0a073-a0c0-4150-b88a-d9a63a803659",
+    "superseded_decision_id": null,
+    "state_token": "fixture-state-general_chooser-2",
+    "expires_at": "2026-12-02T05:30:00Z"
+  }
+]

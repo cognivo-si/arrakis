@@ -1,0 +1,347 @@
+[
+  {
+    "request_id": "284ed6ff-bb13-49a3-b933-14f1104e7a23",
+    "bundle_id": "1094ff820823fc01124dad51078379fbad5f4baf10d2b9fe6c4b507273db6571",
+    "state": "clarify",
+    "answer_level": "guided",
+    "draft": true,
+    "reason_code": null,
+    "question": {
+      "question_id": "092e2ae6-03ba-4387-a9e3-a4f29c9aaeef",
+      "field": "defect_reported",
+      "scope_id": "e66754a1-7431-4282-8f1d-957f63d26f28",
+      "allow_unknown": true,
+      "proposed_value": "yes",
+      "options": null,
+      "prompt": null
+    },
+    "facts": [
+      {
+        "fact_ref": "4d664f3a-c1d7-49c8-b3c4-b1b9c304c1e9",
+        "scope_id": "e66754a1-7431-4282-8f1d-957f63d26f28",
+        "field": "defect_reported",
+        "value": "yes",
+        "status": "proposed",
+        "source": "keyword"
+      },
+      {
+        "fact_ref": "2d7fb5a7-8f72-4f54-965d-5dfbae400f2b",
+        "scope_id": "e66754a1-7431-4282-8f1d-957f63d26f28",
+        "field": "days_after_purchase",
+        "value": 2,
+        "status": "proposed",
+        "source": "keyword"
+      }
+    ],
+    "claims": [],
+    "next_action": null,
+    "channels": [],
+    "decision_id": "c2d0c819-428e-4a97-ae7e-873c2a1ea5f4",
+    "superseded_decision_id": null,
+    "state_token": "fixture-state-purchase_uz_cyrl-1",
+    "expires_at": "2026-12-02T05:30:00Z"
+  },
+  {
+    "request_id": "4cd4bc9a-a4ec-4602-b7cd-27e303ba1ad1",
+    "bundle_id": "1094ff820823fc01124dad51078379fbad5f4baf10d2b9fe6c4b507273db6571",
+    "state": "clarify",
+    "answer_level": "guided",
+    "draft": true,
+    "reason_code": null,
+    "question": {
+      "question_id": "887aa3fe-3ac2-41ec-8506-32c6c7163bd4",
+      "field": "days_after_purchase",
+      "scope_id": "e66754a1-7431-4282-8f1d-957f63d26f28",
+      "allow_unknown": true,
+      "proposed_value": 2,
+      "options": null,
+      "prompt": null
+    },
+    "facts": [
+      {
+        "fact_ref": "2d7fb5a7-8f72-4f54-965d-5dfbae400f2b",
+        "scope_id": "e66754a1-7431-4282-8f1d-957f63d26f28",
+        "field": "days_after_purchase",
+        "value": 2,
+        "status": "proposed",
+        "source": "keyword"
+      },
+      {
+        "fact_ref": "4d664f3a-c1d7-49c8-b3c4-b1b9c304c1e9",
+        "scope_id": "e66754a1-7431-4282-8f1d-957f63d26f28",
+        "field": "defect_reported",
+        "value": "yes",
+        "status": "confirmed",
+        "source": "user"
+      }
+    ],
+    "claims": [],
+    "next_action": null,
+    "channels": [],
+    "decision_id": "80a034e1-ce65-4e98-a145-fc0479a42bf9",
+    "superseded_decision_id": null,
+    "state_token": "fixture-state-purchase_uz_cyrl-2",
+    "expires_at": "2026-12-02T05:30:00Z"
+  },
+  {
+    "request_id": "13918c24-c98b-42a5-ac66-5e8b310700cc",
+    "bundle_id": "1094ff820823fc01124dad51078379fbad5f4baf10d2b9fe6c4b507273db6571",
+    "state": "clarify",
+    "answer_level": "guided",
+    "draft": true,
+    "reason_code": null,
+    "question": {
+      "question_id": "a20b276c-c7b4-4fe7-9a04-7a19c3a7aa45",
+      "field": "seller_type",
+      "scope_id": "e66754a1-7431-4282-8f1d-957f63d26f28",
+      "allow_unknown": true,
+      "proposed_value": null,
+      "options": null,
+      "prompt": null
+    },
+    "facts": [
+      {
+        "fact_ref": "4d664f3a-c1d7-49c8-b3c4-b1b9c304c1e9",
+        "scope_id": "e66754a1-7431-4282-8f1d-957f63d26f28",
+        "field": "defect_reported",
+        "value": "yes",
+        "status": "confirmed",
+        "source": "user"
+      },
+      {
+        "fact_ref": "2d7fb5a7-8f72-4f54-965d-5dfbae400f2b",
+        "scope_id": "e66754a1-7431-4282-8f1d-957f63d26f28",
+        "field": "days_after_purchase",
+        "value": 2,
+        "status": "confirmed",
+        "source": "user"
+      }
+    ],
+    "claims": [],
+    "next_action": null,
+    "channels": [],
+    "decision_id": "7457a50d-c3bf-48f6-bf1f-bde28e890bac",
+    "superseded_decision_id": null,
+    "state_token": "fixture-state-purchase_uz_cyrl-3",
+    "expires_at": "2026-12-02T05:30:00Z"
+  },
+  {
+    "request_id": "3cb0e728-8b42-41ae-8ef6-1e4e5931f6cd",
+    "bundle_id": "1094ff820823fc01124dad51078379fbad5f4baf10d2b9fe6c4b507273db6571",
+    "state": "clarify",
+    "answer_level": "guided",
+    "draft": true,
+    "reason_code": null,
+    "question": {
+      "question_id": "a20b276c-c7b4-4fe7-9a04-7a19c3a7aa45",
+      "field": "seller_type",
+      "scope_id": "e66754a1-7431-4282-8f1d-957f63d26f28",
+      "allow_unknown": true,
+      "proposed_value": "business",
+      "options": null,
+      "prompt": null
+    },
+    "facts": [
+      {
+        "fact_ref": "4d664f3a-c1d7-49c8-b3c4-b1b9c304c1e9",
+        "scope_id": "e66754a1-7431-4282-8f1d-957f63d26f28",
+        "field": "defect_reported",
+        "value": "yes",
+        "status": "confirmed",
+        "source": "user"
+      },
+      {
+        "fact_ref": "2d7fb5a7-8f72-4f54-965d-5dfbae400f2b",
+        "scope_id": "e66754a1-7431-4282-8f1d-957f63d26f28",
+        "field": "days_after_purchase",
+        "value": 2,
+        "status": "confirmed",
+        "source": "user"
+      },
+      {
+        "fact_ref": "5bafd130-0d06-435e-a331-edd1e37540af",
+        "scope_id": "e66754a1-7431-4282-8f1d-957f63d26f28",
+        "field": "seller_type",
+        "value": "business",
+        "status": "proposed",
+        "source": "keyword"
+      }
+    ],
+    "claims": [],
+    "next_action": null,
+    "channels": [],
+    "decision_id": "70083d30-ca32-490b-bd94-8fde33d1cdcd",
+    "superseded_decision_id": null,
+    "state_token": "fixture-state-purchase_uz_cyrl-4",
+    "expires_at": "2026-12-02T05:30:00Z"
+  },
+  {
+    "request_id": "9de42c3c-300e-4376-9c6b-c38b15339fdb",
+    "bundle_id": "1094ff820823fc01124dad51078379fbad5f4baf10d2b9fe6c4b507273db6571",
+    "state": "guide",
+    "answer_level": "guided",
+    "draft": true,
+    "reason_code": null,
+    "question": null,
+    "facts": [
+      {
+        "fact_ref": "4d664f3a-c1d7-49c8-b3c4-b1b9c304c1e9",
+        "scope_id": "e66754a1-7431-4282-8f1d-957f63d26f28",
+        "field": "defect_reported",
+        "value": "yes",
+        "status": "confirmed",
+        "source": "user"
+      },
+      {
+        "fact_ref": "2d7fb5a7-8f72-4f54-965d-5dfbae400f2b",
+        "scope_id": "e66754a1-7431-4282-8f1d-957f63d26f28",
+        "field": "days_after_purchase",
+        "value": 2,
+        "status": "confirmed",
+        "source": "user"
+      },
+      {
+        "fact_ref": "5bafd130-0d06-435e-a331-edd1e37540af",
+        "scope_id": "e66754a1-7431-4282-8f1d-957f63d26f28",
+        "field": "seller_type",
+        "value": "business",
+        "status": "confirmed",
+        "source": "user"
+      }
+    ],
+    "claims": [
+      {
+        "claim_id": "P1-notice",
+        "text": "DRAFT – фақат демо учун, юридик маслаҳат эмас. Бу ҳолат бўйича кўриб чиқилган йўл-йўриқ ҳали тайёр эмас.",
+        "review_status": "draft",
+        "citations": [
+          {
+            "span_id": "lexuz:-4704:uz_latn:0:13#cp:0:164",
+            "quote": "Nuqsonli tovar sotilganda isteʼmolchi, agar bu hol shartnoma tuzish paytida aytib oʻtilmagan boʻlsa, oʻz xohishiga qarab quyidagilardan birini talab qilishga haqli:",
+            "source_language": "uz_latn",
+            "act_title": "Isteʼmolchilarning huquqlarini himoya qilish toʻgʻrisida",
+            "article_locator": "13-modda",
+            "source_url": "https://lex.uz/uz/docs/-4704"
+          },
+          {
+            "span_id": "lexuz:-4704:uz_latn:0:13#cp:165:257",
+            "quote": "tovarni ayni shunday markali (modelli, artikulli) maqbul sifatli tovarga almashtirib berish;",
+            "source_language": "uz_latn",
+            "act_title": "Isteʼmolchilarning huquqlarini himoya qilish toʻgʻrisida",
+            "article_locator": "13-modda",
+            "source_url": "https://lex.uz/uz/docs/-4704"
+          }
+        ]
+      }
+    ],
+    "next_action": {
+      "id": "pending_review",
+      "text": "Кўриб чиқиш кутилмоқда."
+    },
+    "channels": [],
+    "decision_id": "b6f82274-ee7b-4096-8417-0336f3e8600d",
+    "superseded_decision_id": null,
+    "state_token": "fixture-state-purchase_uz_cyrl-5",
+    "expires_at": "2026-12-02T05:30:00Z"
+  },
+  {
+    "request_id": "da6161ad-1534-4189-a109-bb6cf27ae5e8",
+    "bundle_id": "1094ff820823fc01124dad51078379fbad5f4baf10d2b9fe6c4b507273db6571",
+    "state": "clarify",
+    "answer_level": "guided",
+    "draft": true,
+    "reason_code": null,
+    "question": {
+      "question_id": "0ffbfeee-587c-4329-b214-6939feb6d90e",
+      "field": "seller_type",
+      "scope_id": "e66754a1-7431-4282-8f1d-957f63d26f28",
+      "allow_unknown": true,
+      "proposed_value": "private",
+      "options": null,
+      "prompt": null
+    },
+    "facts": [
+      {
+        "fact_ref": "4d664f3a-c1d7-49c8-b3c4-b1b9c304c1e9",
+        "scope_id": "e66754a1-7431-4282-8f1d-957f63d26f28",
+        "field": "defect_reported",
+        "value": "yes",
+        "status": "confirmed",
+        "source": "user"
+      },
+      {
+        "fact_ref": "2d7fb5a7-8f72-4f54-965d-5dfbae400f2b",
+        "scope_id": "e66754a1-7431-4282-8f1d-957f63d26f28",
+        "field": "days_after_purchase",
+        "value": 2,
+        "status": "confirmed",
+        "source": "user"
+      },
+      {
+        "fact_ref": "5bafd130-0d06-435e-a331-edd1e37540af",
+        "scope_id": "e66754a1-7431-4282-8f1d-957f63d26f28",
+        "field": "seller_type",
+        "value": "business",
+        "status": "confirmed",
+        "source": "user"
+      },
+      {
+        "fact_ref": "8f772ad4-39f0-46ea-ad7d-3575a6b5b67e",
+        "scope_id": "e66754a1-7431-4282-8f1d-957f63d26f28",
+        "field": "seller_type",
+        "value": "private",
+        "status": "proposed",
+        "source": "keyword"
+      }
+    ],
+    "claims": [],
+    "next_action": null,
+    "channels": [],
+    "decision_id": "4dc1162d-995a-455e-957f-1043d40e361f",
+    "superseded_decision_id": null,
+    "state_token": "fixture-state-purchase_uz_cyrl-6",
+    "expires_at": "2026-12-02T05:30:00Z"
+  },
+  {
+    "request_id": "0d54f9f3-660f-4510-99dd-d7072bf49f9c",
+    "bundle_id": "1094ff820823fc01124dad51078379fbad5f4baf10d2b9fe6c4b507273db6571",
+    "state": "limited",
+    "answer_level": "guided",
+    "draft": true,
+    "reason_code": "predicates_false",
+    "question": null,
+    "facts": [
+      {
+        "fact_ref": "4d664f3a-c1d7-49c8-b3c4-b1b9c304c1e9",
+        "scope_id": "e66754a1-7431-4282-8f1d-957f63d26f28",
+        "field": "defect_reported",
+        "value": "yes",
+        "status": "confirmed",
+        "source": "user"
+      },
+      {
+        "fact_ref": "2d7fb5a7-8f72-4f54-965d-5dfbae400f2b",
+        "scope_id": "e66754a1-7431-4282-8f1d-957f63d26f28",
+        "field": "days_after_purchase",
+        "value": 2,
+        "status": "confirmed",
+        "source": "user"
+      },
+      {
+        "fact_ref": "8f772ad4-39f0-46ea-ad7d-3575a6b5b67e",
+        "scope_id": "e66754a1-7431-4282-8f1d-957f63d26f28",
+        "field": "seller_type",
+        "value": "private",
+        "status": "corrected",
+        "source": "user"
+      }
+    ],
+    "claims": [],
+    "next_action": null,
+    "channels": [],
+    "decision_id": "1fc6b7b0-ee71-4b47-9ffe-8aef1c982b7a",
+    "superseded_decision_id": "b6f82274-ee7b-4096-8417-0336f3e8600d",
+    "state_token": "fixture-state-purchase_uz_cyrl-7",
+    "expires_at": "2026-12-02T05:30:00Z"
+  }
+]

@@ -9,17 +9,11 @@ from huquqim_ml.analyze.service import analyze_text
 from huquqim_ml.analyze.turns import retrieval_journey
 from huquqim_ml.evaluation.analysis import AnalysisResult
 from huquqim_ml.evaluation.cases import BenchmarkLabel, EvalCase, evidence_groups
-from huquqim_ml.generate import Completer, build_request, generate, read_provisions
-from huquqim_ml.retrieval import DEFAULT_ANALYZER, DEFAULT_TOP_K, Bm25Index
-from huquqim_ml.retrieval.dense import (
-    RETRIEVERS,
-    BgeEncoder,
-    DenseIndex,
-    load_corpus_vectors,
-    search_ranked,
-)
-from huquqim_ml.retrieval.glossary import expand_query
-from huquqim_ml.retrieval.rerank import RERANK_DEPTH, Reranker, rerank
+from huquqim_ml.generate import Completer, build_request, generate
+from huquqim_ml.retrieval import DEFAULT_ANALYZER, DEFAULT_TOP_K
+from huquqim_ml.retrieval.dense import RETRIEVERS
+from huquqim_ml.retrieval.release import load_corpus_retrieval
+from huquqim_ml.retrieval.rerank import RERANK_DEPTH, Reranker
 from huquqim_ml.retrieval.scopes import JourneyScopeUnavailable, supported_journey
 
 JOURNEY_COVERAGE_AT = (1, 5, 20)
@@ -69,6 +63,8 @@ class EvaluationRun:
     journey_scope: str = "none"
     coverage_depth: int | None = None
     vector_manifest_sha256: str | None = None
+    retrieval_revision: str | None = None
+    release_id: str | None = None
 
 
 def evaluate(
@@ -79,7 +75,7 @@ def evaluate(
     analyzer: str = DEFAULT_ANALYZER,
     completer: Completer | None = None,
     expected_corpus_manifest_sha256: str | None = None,
-    journey_scope: str = "none",
+    journey_scope: str = "predicted",
     retriever: str = "bm25",
     vectors: Path | None = None,
     model_dir: Path | None = None,
@@ -88,6 +84,7 @@ def evaluate(
     reranker: Reranker | None = None,
     rerank_depth: int = RERANK_DEPTH,
     query_expansion: bool = False,
+    oracle_locale: bool = False,
 ) -> EvaluationRun:
     """Score every case against the corpus.
 
@@ -110,44 +107,50 @@ def evaluate(
             raise ValueError(
                 f"oracle journey scope requires a benchmark label for case {missing!r}"
             )
+    if oracle_locale and any("benchmark" not in case for case in cases):
+        raise ValueError("--oracle-locale requires benchmark input-locale labels")
     # Score at 20 while keeping the caller's candidate limit for the Generate handoff.
     cutoffs = sorted({k for k in COVERAGE_AT if k <= top_k}.union(JOURNEY_COVERAGE_AT))
     coverage_depth = max(top_k, cutoffs[-1])
-    # A reranker reorders a deeper pool; coverage is scored on the reordered list.
-    search_depth = max(coverage_depth, rerank_depth) if reranker is not None else coverage_depth
-    index = Bm25Index.from_corpus(corpus, analyzer)
-    manifest = index.corpus_manifest_sha256 or ""
+    setup = load_corpus_retrieval(
+        corpus,
+        analyzer,
+        mode=retriever,
+        vectors=vectors,
+        model_dir=model_dir,
+        device=dense_device,
+        weights_sha256=dense_weights_sha256,
+        reranker=reranker,
+        expansion=query_expansion,
+    )
+    manifest = setup.manifest_sha256
     if expected_corpus_manifest_sha256 is not None and manifest != expected_corpus_manifest_sha256:
         raise ValueError("corpus manifest digest differs from the frozen benchmark")
-    provisions = read_provisions(corpus)
+    provisions = setup.provisions
     unknown = sorted(
         {pid for case in cases for group in evidence_groups(case) for pid in group}
         - provisions.keys()
     )
     if unknown:
         raise ValueError(f"labels name provisions that are not in the corpus: {unknown}")
-    dense = None
-    vector_manifest_sha256 = None
-    if retriever != "bm25" and vectors is not None and model_dir is not None:
-        # A fine-tuned checkpoint is named by its weight digest; vectors must match it.
-        passages, vector_manifest_sha256 = load_corpus_vectors(
-            corpus, vectors, provisions, weights_sha256=dense_weights_sha256
-        )
-        locators = {pid: row["article_locator"] for pid, row in provisions.items()}
-        encoder = BgeEncoder(model_dir, dense_device, weights_sha256=dense_weights_sha256)
-        dense = DenseIndex(passages, locators, encoder)
-    warmup_seconds = None if completer is None else _warm_up(completer)
+    warmup_seconds = None if completer is None else warm_up(completer)
 
     results = []
     for case in cases:
         benchmark_label = case.get("benchmark")
-        input_locale = benchmark_label["input_locale"] if benchmark_label is not None else None
+        input_locale = (
+            benchmark_label["input_locale"]
+            if oracle_locale and benchmark_label is not None
+            else None
+        )
         labels = case.get("analysis")
-        predicted_route = None
-        predicted = None
-        if benchmark_label is not None or journey_scope == "predicted":
-            predicted_route = retrieval_journey(case["question"], case["locale"])
-            predicted = predicted_route or "other"
+        track_journey = benchmark_label is not None or journey_scope == "predicted"
+        predicted_route = (
+            retrieval_journey(case["question"], case["locale"])
+            if track_journey or labels is not None
+            else None
+        )
+        predicted = (predicted_route or "other") if track_journey else None
         applied: str | None = None
         if journey_scope == "predicted":
             applied = predicted_route
@@ -155,22 +158,17 @@ def evaluate(
             applied = supported_journey(benchmark_label["journey"])
         started = time.perf_counter()
         try:
-            ranked = search_ranked(
-                index,
-                dense,
-                retriever,
-                expand_query(case["question"]) if query_expansion else case["question"],
-                search_depth,
+            ranked = setup.pipeline.search(
+                case["question"],
+                depth=rerank_depth,
+                top_k=coverage_depth,
                 input_locale=input_locale,
                 journey=applied,
-                round_scores=True,
             )
         except JourneyScopeUnavailable:
             if journey_scope != "predicted":
                 raise
             ranked = []
-        if reranker is not None and ranked:
-            ranked = rerank(ranked, case["question"], provisions, reranker)
         retrieval_seconds = time.perf_counter() - started
         hits = ranked[:top_k]
         retrieved = [hit.provision_version_id for hit in hits]
@@ -186,6 +184,7 @@ def evaluate(
                 case["question"],
                 labels.get("history", []),
                 {fact["field"] for fact in labels.get("facts", [])},
+                journey=predicted_route,
             )
             analysis = AnalysisResult(labels["expected"], prediction)
         base = CaseResult(
@@ -211,7 +210,7 @@ def evaluate(
             continue
         request = build_request(
             request_id=f"eval-{case['id']}",
-            release_id=f"dev-{manifest}",
+            release_id=setup.index.release_id,
             question=case["question"],
             locale=case["locale"],
             domain=case["domain"],
@@ -246,11 +245,13 @@ def evaluate(
         warmup_seconds,
         journey_scope=journey_scope,
         coverage_depth=coverage_depth,
-        vector_manifest_sha256=vector_manifest_sha256,
+        vector_manifest_sha256=setup.vector_manifest_sha256,
+        retrieval_revision=setup.index.revision,
+        release_id=setup.index.release_id,
     )
 
 
-def _warm_up(completer: Completer) -> float:
+def warm_up(completer: Completer) -> float:
     started = time.monotonic()
     completer.complete([{"role": "user", "content": "Reply with ok set to true."}], WARM_UP_SCHEMA)
     return round(time.monotonic() - started, 3)
